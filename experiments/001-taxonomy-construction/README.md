@@ -1,7 +1,26 @@
 # 001 — Taxonomy construction
 
-The runner, evaluation, annotations, and results are placeholders. The experiment
-will compare dynamic taxonomy construction with a fixed-taxonomy baseline.
+The experiment will compare dynamic taxonomy construction with a fixed-taxonomy
+baseline. Evaluation, annotations, and published results are placeholders.
+
+## Batch classification
+
+Run from the repository root:
+
+```sh
+uv run python experiments/001-taxonomy-construction/run.py
+```
+
+Open the local link printed by the runner and sign in with ChatGPT. The default
+input is the private 26MC1 questions 1–20 JSONL. The runner submits the LaTeX and
+linked PNGs to OpenAI in dataset order. Use only items you are authorized to
+send. To select another dataset with the same fields, pass `--dataset PATH`.
+
+Each run starts from a copy of `data/taxonomy.jsonl`. After processing the dataset,
+the runner writes a new `*-taxonomy.jsonl` under the experiment's Git-ignored
+`outputs/`. The corresponding run directory holds the working taxonomy,
+classification records, and a question index. If a run stops early, its
+directory retains the records saved so far.
 
 ## Local prototype
 

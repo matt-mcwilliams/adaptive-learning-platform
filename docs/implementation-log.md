@@ -53,3 +53,26 @@ shows it in the updated taxonomy using a fixture OpenAI response. Ruff lint and
 format checks and mypy passed. OpenAI documents the model and OAuth inference
 flow. Live sign-in, account-level model access, and classification quality still
 need live verification.
+
+## 2026-12-04 — Batch taxonomy construction
+
+Added a command-line runner for the first taxonomy experiment. It validates
+the private JSONL and loads linked PNGs before sign-in. The runner classifies
+items in file order against a copy of the project taxonomy. Each accepted
+proposal becomes the starting point for the next item. The runner writes a new
+taxonomy JSONL in the experiment's ignored outputs after the last item.
+
+Each run keeps its question index, classifier records, version snapshots, and
+input and seed hashes together. The question index records elapsed time and
+validation retries. Token counts are unavailable through the existing
+classifier transport. A failed run retains its saved records for review.
+
+Pytest covers cumulative taxonomy updates, diagram attachments, and a failed
+batch. A simulated CLI run through the existing Responses client processed all
+20 input records and attached the three linked images. Ruff lint, format checks,
+and mypy passed.
+
+The live GPT-6.2 Sol run at medium reasoning effort processed all 20 items with
+three diagram attachments, zero abstentions, and zero validation retries. It
+produced 39 skills. The final JSONL passed graph validation and matched the
+last recorded taxonomy version. The assessment and run artifacts are local.
