@@ -76,3 +76,25 @@ The live GPT-6.2 Sol run at medium reasoning effort processed all 20 items with
 three diagram attachments, zero abstentions, and zero validation retries. It
 produced 39 skills. The final JSONL passed graph validation and matched the
 last recorded taxonomy version. The assessment and run artifacts are local.
+
+## 2026-12-04 — Shuffled assessment run
+
+Repeated the live batch with a new order to inspect how the resulting taxonomy
+varies across runs. Python's `random.Random(42).shuffle` reordered the original
+JSONL records without changing their bytes or diagram references. The shuffled
+copy sits beside the original in the private data directory so the relative
+diagram paths still resolve.
+
+Run `26MC1-questions-01-20-shuffled-yqrcjitj` used code revision `84715e0`,
+GPT-6.2 Sol at medium reasoning effort, and the same classifier prompt and
+empty initial taxonomy as run `26MC1-questions-01-20-7yuvel2k`. Both processed
+20 questions and three diagram attachments with zero abstentions and zero
+validation retries. The shuffled run produced 26 skills. The original run
+produced 39. With one live run per order, differences may reflect both item
+order and model variability. The client records no token counts.
+
+Verified the exact record permutation, the question and diagram inputs saved
+for each classification, and the hashes and graph validity of each taxonomy
+snapshot. Both final JSONLs matched their last recorded version. The run
+manifests, question indexes, and taxonomies remain in the ignored outputs
+directory. All 57 tests, Ruff lint and formatting, and mypy passed.

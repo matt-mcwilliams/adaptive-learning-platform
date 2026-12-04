@@ -31,3 +31,4 @@ data/private/
 # Generated local artifacts
 outputs/
 logs/
+experiments/*/data/private

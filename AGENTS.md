@@ -21,8 +21,10 @@ Do not introduce student modeling, mastery estimation, lesson generation, instru
 - Keep changes focused on the requested task. Avoid unrelated refactoring, speculative abstractions, and unnecessary dependencies.
 - Follow existing project conventions. If the specification is ambiguous, identify the ambiguity rather than silently inventing a consequential rule.
 - Record staged, unstaged, and untracked files before editing. Preserve pre-existing changes unless explicitly authorized to include them.
-- Leave changes unstaged by default. Stage, commit, push, publish, or perform destructive operations only when explicitly requested for the task.
-- When asked to stage changes, stage only the explicit paths changed for the task and review the staged diff.
+- The staging, commit, and push rules in this section override the personal Codex defaults for this repository, including during `/init`.
+- Leave changes unstaged by default. Commit only when the user explicitly requests a commit for the current task.
+- When the user requests staging or a commit, stage only the explicit paths changed for the task and review the staged diff.
+- Push, publish, or perform destructive operations only when explicitly requested for the task.
 - After each substantive change, record the objective, implementation, design decisions, verification performed, and remaining limitations in the project implementation log (docs/implementation-log.md, unless an existing log is established).
 
 ## Specifications and taxonomy integrity
