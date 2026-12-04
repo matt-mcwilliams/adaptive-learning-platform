@@ -20,7 +20,9 @@ Do not introduce student modeling, mastery estimation, lesson generation, instru
 - For substantial changes, establish the objective, affected components, assumptions, and acceptance criteria before implementation.
 - Keep changes focused on the requested task. Avoid unrelated refactoring, speculative abstractions, and unnecessary dependencies.
 - Follow existing project conventions. If the specification is ambiguous, identify the ambiguity rather than silently inventing a consequential rule.
-- Do not commit, push, publish, or perform destructive operations unless explicitly requested.
+- Record staged, unstaged, and untracked files before editing. Preserve pre-existing changes unless explicitly authorized to include them.
+- Leave changes unstaged by default. Stage, commit, push, publish, or perform destructive operations only when explicitly requested for the task.
+- When asked to stage changes, stage only the explicit paths changed for the task and review the staged diff.
 - After each substantive change, record the objective, implementation, design decisions, verification performed, and remaining limitations in the project implementation log (docs/implementation-log.md, unless an existing log is established).
 
 ## Specifications and taxonomy integrity
