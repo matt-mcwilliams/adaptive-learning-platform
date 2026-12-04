@@ -11,7 +11,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from adaptive_math import chatgpt_oauth as oauth
+from adaptive_math.chatgpt import oauth
 
 CALLBACK = "http://127.0.0.1:8765/auth/callback"
 CLIENT = "oaiapp_fixture"
@@ -50,7 +50,13 @@ def provider(monkeypatch):
         claims.update(overrides)
         token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "test-key"})
         post.return_value = json.dumps(
-            {"id_token": token, "refresh_token": "test-refresh-token"}
+            {
+                "id_token": token,
+                "access_token": "test-access-token",
+                "refresh_token": "test-refresh-token",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+            }
         ).encode()
 
     return issue, post
@@ -74,6 +80,9 @@ def test_sign_in_sign_out_and_reuse_registration(tmp_path: Path, provider):
     flow.complete(BROWSER, callback)
     assert flow.signed_in(BROWSER)
     assert not flow.signed_in("other-browser")
+    assert flow.access_token(BROWSER) == "test-access-token"
+    with pytest.raises(oauth.SignInRequired):
+        flow.access_token("other-browser")
     with pytest.raises(oauth.OAuthError, match="invalid or expired"):
         flow.complete(BROWSER, callback)
 
@@ -94,6 +103,8 @@ def test_sign_in_sign_out_and_reuse_registration(tmp_path: Path, provider):
 
     flow.sign_out(BROWSER)
     assert not flow.signed_in(BROWSER)
+    with pytest.raises(oauth.SignInRequired):
+        flow.access_token(BROWSER)
     post.assert_called_with(
         oauth.REVOCATION_URL,
         {
@@ -113,6 +124,40 @@ def test_sign_in_sign_out_and_reuse_registration(tmp_path: Path, provider):
     restarted.complete(BROWSER, {"state": [returning["state"]], "code": ["code"]})
     assert restarted.signed_in(BROWSER)
     assert post.call_args.args[1]["redirect_uri"] == new_callback
+
+
+def test_refreshes_expiring_access_and_revokes_replacement(
+    tmp_path, provider, monkeypatch
+):
+    issue, post = provider
+    clock = Mock(return_value=10)
+    monkeypatch.setattr(oauth, "monotonic", clock)
+    flow = oauth.ChatGPTOAuth(tmp_path / "state.json")
+    pending = authorization(flow)
+    issue(pending["nonce"])
+    flow.complete(
+        BROWSER, {"state": [pending["state"]], "client_id": [CLIENT], "code": ["code"]}
+    )
+    clock.return_value += 3590
+    post.return_value = b"""{
+        "access_token": "rotated-access-token",
+        "refresh_token": "rotated-refresh-token",
+        "token_type": "Bearer", "expires_in": 3600
+    }"""
+    assert flow.access_token(BROWSER) == "rotated-access-token"
+    post.assert_called_with(
+        oauth.TOKEN_URL,
+        {
+            "grant_type": "refresh_token",
+            "client_id": CLIENT,
+            "refresh_token": "test-refresh-token",
+            "resource": oauth.RESOURCE,
+        },
+    )
+    assert flow.access_token(BROWSER) == "rotated-access-token"
+    assert post.call_count == 2
+    flow.sign_out(BROWSER)
+    assert post.call_args.args[1]["token"] == "rotated-refresh-token"
 
 
 @pytest.mark.parametrize(

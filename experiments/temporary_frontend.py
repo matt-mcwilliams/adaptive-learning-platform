@@ -4,6 +4,8 @@ import argparse
 import logging
 import os
 import secrets
+from base64 import b64encode
+from functools import partial
 from pathlib import Path
 
 from flask import (
@@ -18,7 +20,21 @@ from flask import (
     url_for,
 )
 
-from adaptive_math.chatgpt_oauth import CALLBACK_PATH, ChatGPTOAuth, OAuthError
+from adaptive_math.chatgpt.oauth import (
+    CALLBACK_PATH,
+    ChatGPTOAuth,
+    OAuthError,
+    SignInRequired,
+)
+from adaptive_math.chatgpt.responses import InferenceError, ResponsesClient
+from adaptive_math.classification import (
+    InvalidProposal,
+    QuestionClassifier,
+    QuestionData,
+    TaxonomyChanged,
+)
+from adaptive_math.classification.openai import propose_classification
+from adaptive_math.taxonomy import DEFAULT_TAXONOMY_PATH, Taxonomy
 
 MAX_TEXT_BYTES = 100_000
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -80,6 +96,9 @@ PAGE = """<!doctype html>
     a { color: #225746; }
     :focus-visible { outline: 3px solid #78651a; outline-offset: 2px; }
     .muted { font-size: .875rem; color: #486158; }
+    details { margin-top: .75rem; }
+    summary { cursor: pointer; font-weight: 650; }
+    .skill-specification { white-space: pre-wrap; }
     [role=status]:empty { display: none; }
 </style>
 <main>
@@ -126,18 +145,28 @@ PAGE = """<!doctype html>
                    accept="image/png,image/jpeg,image/gif,image/webp"
                    aria-describedby="upload-limit">
             <p id="upload-limit" class="muted">
-                PNG, JPEG, GIF or WebP. Up to 20 MiB per upload.
-                Files stay on this machine.
+                PNG, JPEG, non-animated GIF or WebP. Up to 20 MiB per upload.
+                Upload sends the question and images to OpenAI for classification.
             </p>
             <button type="submit">Upload item</button>
             <p id="upload-result" role="status"></p>
         </form>
+    </section>
+    <section id="classification" aria-label="Classification result" hidden></section>
+    <section>
+        <details id="taxonomy">
+            <summary>Current taxonomy</summary>
+            <div id="taxonomy-skills"></div>
+        </details>
     </section>
     <script>
         const signIn = document.querySelector('#sign-in');
         const signOut = document.querySelector('#sign-out');
         const accountState = document.querySelector('#account-state');
         const upload = document.querySelector('#upload');
+        const classification = document.querySelector('#classification');
+        const taxonomy = document.querySelector('#taxonomy');
+        const taxonomySkills = document.querySelector('#taxonomy-skills');
 
         async function refreshAccount() {
             try {
@@ -152,15 +181,31 @@ PAGE = """<!doctype html>
             }
         }
 
-        async function submit(form, output) {
+        async function loadTaxonomy() {
+            try {
+                const response = await fetch('/taxonomy');
+                if (response.ok) taxonomySkills.innerHTML = await response.text();
+                else taxonomySkills.textContent = await response.text();
+            } catch {
+                taxonomySkills.textContent = 'Could not reach the local server.';
+            }
+        }
+
+        async function submit(form, output, onSuccess) {
             const button = form.querySelector('button');
             button.disabled = true;
-            output.textContent = '';
+            output.textContent = onSuccess ? 'Classifying question…' : '';
             try {
                 const response = await fetch(form.action, {
                     method: 'POST', body: new FormData(form),
                 });
-                output.textContent = await response.text();
+                const body = await response.text();
+                if (response.ok && onSuccess) {
+                    onSuccess(body);
+                    output.textContent = 'Classification complete.';
+                } else {
+                    output.textContent = body;
+                }
             } catch {
                 output.textContent = 'Could not reach the local server.';
             } finally {
@@ -170,9 +215,18 @@ PAGE = """<!doctype html>
 
         window.addEventListener('focus', refreshAccount);
         window.addEventListener('pageshow', refreshAccount);
+        taxonomy.addEventListener('toggle', () => {
+            if (taxonomy.open) loadTaxonomy();
+        });
         upload.addEventListener('submit', async event => {
             event.preventDefault();
-            await submit(upload, document.querySelector('#upload-result'));
+            classification.hidden = true;
+            await submit(upload, document.querySelector('#upload-result'), body => {
+                classification.innerHTML = body;
+                classification.hidden = false;
+                if (taxonomy.open) loadTaxonomy();
+            });
+            await refreshAccount();
         });
         signOut.addEventListener('submit', async event => {
             event.preventDefault();
@@ -184,8 +238,98 @@ PAGE = """<!doctype html>
 </main>
 </html>"""
 
+CLASSIFICATION = """
+<h2>Skills directly tested</h2>
+{% if proposal.abstention_reason %}
+    <p>{{ proposal.abstention_reason }}</p>
+{% elif record.directly_tested_skills %}
+    <ul>
+    {% for skill in record.directly_tested_skills %}
+        <li>
+            <strong>{{ skill.skill_name }}</strong>
+            · {{ proposal.directly_tested[loop.index0].reason }}
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p>No directly tested skills were identified.</p>
+{% endif %}
+{% if proposal.solutions %}
+    <details>
+        <summary>Example solutions</summary>
+        {% for solution in proposal.solutions %}
+            <h3>{{ solution.name }}</h3>
+            <ol>
+            {% for step in solution.steps %}
+                <li>{{ step.description }}
+                    {% set step_skill = step.skill_id or 'Test-taking strategy' %}
+                    <span class="muted">({{ step_skill }})</span>
+                </li>
+            {% endfor %}
+            </ol>
+        {% endfor %}
+    </details>
+{% endif %}
+{% if proposal.additions or proposal.updates %}
+    <details>
+        <summary>Taxonomy changes</summary>
+        <ul>
+        {% for skill in proposal.additions %}
+            <li>Added {{ skill.skill_name }}</li>
+        {% endfor %}
+        {% for update in proposal.updates %}
+            <li>Updated {{ update.skill.skill_name }} · {{ update.reason }}</li>
+        {% endfor %}
+        </ul>
+    </details>
+{% endif %}
+{% if proposal.manual_review %}
+    <details>
+        <summary>Suggestions for manual review</summary>
+        <ul>
+        {% for review in proposal.manual_review %}
+            <li>
+                {{ review.operation|capitalize }} {{ review.skill_ids|join(', ') }}
+                · {{ review.reason }}
+            </li>
+        {% endfor %}
+        </ul>
+    </details>
+{% endif %}
+"""
 
-def create_app(oauth: ChatGPTOAuth) -> Flask:
+TAXONOMY = """
+{% for skill in skills %}
+    <details>
+        <summary>{{ skill.skill_name }}</summary>
+        <p class="muted">{{ skill.id }}</p>
+        <p class="skill-specification">{{ skill.skill_specification }}</p>
+        <p>Prerequisites</p>
+        {% if skill.prerequisite_ids %}
+            <ul>
+            {% for id in skill.prerequisite_ids %}<li>{{ names[id] }}</li>{% endfor %}
+            </ul>
+        {% else %}<p>None</p>{% endif %}
+    </details>
+{% else %}
+    <p>The taxonomy is empty.</p>
+{% endfor %}
+"""
+
+
+def create_app(
+    oauth: ChatGPTOAuth,
+    classifier: QuestionClassifier | None = None,
+    model: ResponsesClient | None = None,
+) -> Flask:
+    classifier = classifier or QuestionClassifier(
+        DEFAULT_TAXONOMY_PATH,
+        DEFAULT_TAXONOMY_PATH.parent / "private" / "taxonomy-classifier",
+    )
+    model = model or ResponsesClient(
+        model=os.getenv("ADAPTIVE_MATH_MODEL", "gpt-6.2-sol"),
+        reasoning_effort=os.getenv("ADAPTIVE_MATH_REASONING_EFFORT", "medium"),
+    )
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=secrets.token_bytes(32),
@@ -278,17 +422,47 @@ def create_app(oauth: ChatGPTOAuth) -> Flask:
         return Response("Signed out of the prototype.", mimetype="text/plain")
 
     @app.post("/upload")
-    def upload() -> Response:
+    def upload() -> str | Response:
         try:
-            message = receive_item()
+            question = receive_item()
         except ValueError as error:
             return Response(str(error), 400, mimetype="text/plain")
-        return Response(message, mimetype="text/plain")
+        try:
+            token = oauth.access_token(session["browser_id"])
+            propose = partial(propose_classification, model, access_token=token)
+            record = classifier.classify(question, propose)
+        except SignInRequired as error:
+            return Response(str(error), 401, mimetype="text/plain")
+        except TaxonomyChanged as error:
+            return Response(str(error), 409, mimetype="text/plain")
+        except (InvalidProposal, InferenceError, OAuthError) as error:
+            return Response(str(error), 502, mimetype="text/plain")
+        except (OSError, ValueError):
+            return Response(
+                "Could not load or save classification data.",
+                500,
+                mimetype="text/plain",
+            )
+        return render_template_string(
+            CLASSIFICATION, record=record, proposal=record.proposal
+        )
+
+    @app.get("/taxonomy")
+    def browse_taxonomy() -> str | Response:
+        try:
+            skills = Taxonomy(classifier.taxonomy_path).get_taxonomy()
+        except (OSError, ValueError):
+            return Response("Could not load the taxonomy.", 500, mimetype="text/plain")
+        return render_template_string(
+            TAXONOMY,
+            skills=skills,
+            names={skill.id: skill.skill_name for skill in skills},
+        )
 
     return app
 
 
-def receive_item() -> str:
+def receive_item() -> QuestionData:
     text = request.form.get("text", "")
     text_file = request.files.get("text_file")
     if text_file and text_file.filename:
@@ -303,21 +477,25 @@ def receive_item() -> str:
     text = text.strip()
     if len(text.encode()) > MAX_TEXT_BYTES:
         raise ValueError("Keep the text under 100 KB.")
-    images = [file for file in request.files.getlist("images") if file.filename]
-    for image in images:
-        header = image.read(16)
-        if not (
-            header.startswith(
-                (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a")
-            )
-            or (header.startswith(b"RIFF") and header[8:12] == b"WEBP")
-        ):
+    images = []
+    for file in request.files.getlist("images"):
+        if not file.filename:
+            continue
+        image = file.read()
+        if image.startswith(b"\x89PNG\r\n\x1a\n"):
+            media_type = "png"
+        elif image.startswith(b"\xff\xd8\xff"):
+            media_type = "jpeg"
+        elif image.startswith((b"GIF87a", b"GIF89a")):
+            media_type = "gif"
+        elif image.startswith(b"RIFF") and image[8:12] == b"WEBP":
+            media_type = "webp"
+        else:
             raise ValueError("Choose PNG, JPEG, GIF or WebP images.")
+        images.append(f"data:image/{media_type};base64,{b64encode(image).decode()}")
     if not text and not images:
         raise ValueError("Enter text or choose a file to upload.")
-    count = len(images)
-    image_label = "image" if count == 1 else "images"
-    return f"Received {len(text):,} text characters and {count} {image_label}."
+    return QuestionData(text=text, images=images)
 
 
 def main() -> None:

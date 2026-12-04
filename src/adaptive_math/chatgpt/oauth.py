@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-import json
 import re
 import secrets
 from dataclasses import dataclass
@@ -15,7 +14,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import jwt
-from pydantic import UUID4, BaseModel, ValidationError
+from pydantic import UUID4, BaseModel, PositiveInt, ValidationError
 
 ISSUER = "https://auth.openai.com"
 AUTHORIZE_URL = f"{ISSUER}/api/accounts/authorize"
@@ -29,6 +28,30 @@ SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use
 
 class OAuthError(ValueError):
     """A sign-in or sign-out failure safe to display to the user."""
+
+
+class SignInRequired(OAuthError):
+    """The current browser needs to sign in before using ChatGPT."""
+
+
+class _Tokens(BaseModel):
+    access_token: str
+    token_type: str
+    expires_in: PositiveInt
+    refresh_token: str | None = None
+    id_token: str | None = None
+
+    @classmethod
+    def from_response(cls, data: bytes) -> "_Tokens":
+        tokens = cls.model_validate_json(data, strict=True)
+        if (
+            not tokens.access_token.strip()
+            or tokens.token_type.lower() != "bearer"
+            or not tokens.access_token.isascii()
+            or any(character.isspace() for character in tokens.access_token)
+        ):
+            raise ValueError("Invalid bearer token")
+        return tokens
 
 
 class _Registration(BaseModel):
@@ -56,7 +79,8 @@ class _Attempt:
 class _Session:
     browser_id: str
     client_id: str
-    refresh_token: str | None
+    tokens: _Tokens
+    expires_at: float
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -211,12 +235,10 @@ class ChatGPTOAuth:
                 },
             )
             try:
-                tokens = json.loads(data)
-                if not isinstance(tokens, dict) or not isinstance(
-                    tokens.get("id_token"), str
-                ):
+                tokens = _Tokens.from_response(data)
+                if tokens.id_token is None:
                     raise ValueError
-                subject = self._verify_identity(tokens["id_token"], client_id, attempt)
+                subject = self._verify_identity(tokens.id_token, client_id, attempt)
             except (TypeError, ValueError, jwt.PyJWTError):
                 raise OAuthError("Could not verify the ChatGPT identity.") from None
 
@@ -230,11 +252,8 @@ class ChatGPTOAuth:
                 )
                 self._save_state(attempt.local)
 
-            refresh_token = tokens.get("refresh_token")
             self._session = _Session(
-                browser_id,
-                client_id,
-                refresh_token if isinstance(refresh_token, str) else None,
+                browser_id, client_id, tokens, monotonic() + tokens.expires_in
             )
 
     def _verify_identity(self, token: str, client_id: str, attempt: _Attempt) -> str:
@@ -265,18 +284,52 @@ class ChatGPTOAuth:
         with self._lock:
             return self._session is not None and self._session.browser_id == browser_id
 
+    def access_token(self, browser_id: str) -> str:
+        """Return a server-side bearer token, renewing an expired session once."""
+        with self._lock:
+            session = self._session
+            if session is None or session.browser_id != browser_id:
+                raise SignInRequired("Sign in with ChatGPT to classify the question.")
+            now = monotonic()
+            refresh_token = session.tokens.refresh_token
+            if session.expires_at > now + (30 if refresh_token else 0):
+                return session.tokens.access_token
+            if not refresh_token:
+                self._session = None
+                raise SignInRequired("Your ChatGPT session expired. Sign in again.")
+
+            data = _post_form(
+                TOKEN_URL,
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": session.client_id,
+                    "refresh_token": refresh_token,
+                    "resource": RESOURCE,
+                },
+            )
+            try:
+                tokens = _Tokens.from_response(data)
+                if not tokens.refresh_token:
+                    raise ValueError("Missing replacement refresh token")
+            except ValueError:
+                raise OAuthError("Could not renew your ChatGPT session.") from None
+            self._session = _Session(
+                browser_id, session.client_id, tokens, monotonic() + tokens.expires_in
+            )
+            return tokens.access_token
+
     def sign_out(self, browser_id: str) -> None:
         with self._lock:
             if self._session is None or self._session.browser_id != browser_id:
                 return
             session = self._session
             self._session = None
-            if session.refresh_token:
+            if session.tokens.refresh_token:
                 try:
                     _post_form(
                         REVOCATION_URL,
                         {
-                            "token": session.refresh_token,
+                            "token": session.tokens.refresh_token,
                             "token_type_hint": "refresh_token",
                             "client_id": session.client_id,
                         },

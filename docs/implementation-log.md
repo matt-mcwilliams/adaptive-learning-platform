@@ -28,3 +28,28 @@ check submitted text and an image, followed a simulated OAuth denial, and
 confirmed that the original tab kept its draft. Signed test tokens exercised the
 successful callback and token validation. Live sign-in remains unverified after
 OpenAI returned a browser challenge during automated verification.
+
+## 2026-12-04 — Classification on upload
+
+The prototype now sends assessment text and images with the current taxonomy to
+GPT-6.2 Sol at medium reasoning effort through the signed-in ChatGPT account.
+Model and reasoning effort can be configured at launch. OAuth credentials and
+Responses API transport live in `adaptive_math.chatgpt`. The classification
+package builds and validates proposals and records the result. The taxonomy
+package owns the skill schema and graph operations.
+
+A proposal is validated as a batch before changing the working JSONL. The page
+shows directly tested skills, worked solutions, accepted edits, and merge or
+split suggestions for review. Each accepted classification saves question data,
+the proposal, returned skills, model metadata, and both versions under
+`data/private/taxonomy-classifier/`. A prepared record makes the publication
+recoverable if it stops after updating the taxonomy. Concurrent classifier
+requests reject stale proposals.
+
+Pytest uses fixture OpenAI responses to exercise a multipart upload, the OAuth
+refresh flow, schema and graph validation, and recovery from interrupted writes.
+Chromium verified that clicking Upload renders the directly tested skill and
+shows it in the updated taxonomy using a fixture OpenAI response. Ruff lint and
+format checks and mypy passed. OpenAI documents the model and OAuth inference
+flow. Live sign-in, account-level model access, and classification quality still
+need live verification.

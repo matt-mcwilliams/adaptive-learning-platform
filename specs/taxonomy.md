@@ -132,12 +132,21 @@ The taxonomy should be versioned so that changes can be reviewed and previous ve
 `adaptive_math.taxonomy` uses `data/taxonomy.jsonl` relative to the source checkout, or the working directory at import time for an installed package. The file contains one UTF-8 JSON object per line, with the four fields in §2.1. Within an object, `prerequisite_ids` is an array of skill IDs and line breaks in `skill_specification` are JSON-escaped. An empty file represents an empty taxonomy.
 
 - `get_skill(skill_id)` returns an immutable `Skill` record. Lookup functions raise `KeyError` for an unknown ID.
+- `get_taxonomy()` returns the current skill records in file or insertion order.
 - `add_skill(skill)` inserts a record with a new ID, and `update_skill(skill)` replaces the record with the supplied existing ID. Both accept a `Skill` or a mapping of its four fields. An update to an unknown ID raises `KeyError`. Both operations validate the resulting graph before changing the working copy.
 - `get_prerequisites(skill_id, recursive=False)` returns direct prerequisites in their stored order. With `recursive=True`, it traverses prerequisites breadth-first and returns each skill once. `get_dependents(skill_id)` returns direct dependents in file or insertion order.
 - `validate()` raises `ValueError` for an invalid taxonomy. Structural validation covers the record schema, unique skill IDs, known prerequisites, duplicate prerequisite IDs, cycles, and redundant direct links. The specification's mathematical criteria still require review.
 - The first access loads the file. `load()` explicitly reloads it and discards unsaved edits only after successful validation. `save()` validates the working copy and atomically replaces the JSONL file. Edits stay in memory until `save()` succeeds.
 
 Use `Taxonomy(path)` to work with a separate existing JSONL file. Instances maintain independent working copies. If two instances save to the same file, the last save determines the file contents.
+
+#### 2.2.5 Local Classification Records
+
+The prototype uses `QuestionClassifier.classify_question(question_data, propose)` to return the directly tested `Skill` records. The `propose` callable receives the question and a snapshot of the taxonomy. The frontend calls `QuestionClassifier.classify` to receive the full review record.
+
+The working taxonomy remains in `data/taxonomy.jsonl`. The prototype stores question text, the original image bytes as data URLs, the structured proposal, the returned skills, model metadata, and both taxonomy versions in `data/private/taxonomy-classifier/classifications/`. The version is the SHA-256 hash of the canonical JSONL serialization. Both taxonomy snapshots are retained in the adjacent `versions/` directory. A successful classification that reuses existing skills or abstains records the same version before and after.
+
+The classifier validates all additions and updates as one candidate graph, then validates the solution and classification references. A write lock serializes classifier commits. If the graph changes during inference, the classifier rejects the stale proposal. A pending record lets the next classification recover the review record if the process stops during the taxonomy write. The standalone storage API still uses independent working copies and callers should coordinate edits made through it with classification.
 
 ### 2.3 User Interface
 

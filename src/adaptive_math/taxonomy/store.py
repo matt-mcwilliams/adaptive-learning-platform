@@ -25,6 +25,42 @@ class Taxonomy:
         with self._lock:
             return self._current_skills[skill_id]
 
+    def get_taxonomy(self) -> list[Skill]:
+        """Return the current skill records in taxonomy order."""
+        with self._lock:
+            return list(self._current_skills.values())
+
+    def apply_changes(
+        self, additions: Iterable[Skill], updates: Iterable[Skill]
+    ) -> None:
+        """Validate a complete proposal, allowing references to other new skills."""
+        with self._lock:
+            skills = self._current_skills
+            candidate = skills.copy()
+            for skill in updates:
+                original = skills.get(skill.id)
+                if original is None:
+                    raise ValueError(f"Unknown skill ID {skill.id!r} in update")
+                if candidate[skill.id] != original:
+                    raise ValueError(f"Duplicate update for skill {skill.id!r}")
+                same_prerequisites = set(skill.prerequisite_ids) == set(
+                    original.prerequisite_ids
+                )
+                if (
+                    skill.skill_specification == original.skill_specification
+                    and same_prerequisites
+                ):
+                    raise ValueError(
+                        f"No specification or prerequisite change for {skill.id!r}"
+                    )
+                candidate[skill.id] = skill
+            for skill in additions:
+                if skill.id in candidate:
+                    raise ValueError(f"Duplicate skill ID {skill.id!r}")
+                candidate[skill.id] = skill
+            _validate_graph(candidate)
+            self._skills = candidate
+
     def add_skill(self, skill: Skill | Mapping[str, object]) -> None:
         """Add a new skill to the working copy after validating the graph."""
         with self._lock:
@@ -81,17 +117,7 @@ class Taxonomy:
         with self._lock:
             skills = self._current_skills
             _validate_graph(skills)
-            with NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                newline="\n",
-                dir=self._path.parent,
-                delete_on_close=False,
-            ) as temporary:
-                for skill in skills.values():
-                    temporary.write(skill.model_dump_json() + "\n")
-                temporary.close()
-                Path(temporary.name).replace(self._path)
+            write_atomic(self._path, serialize_taxonomy(skills.values()))
 
     @property
     def _current_skills(self) -> dict[str, Skill]:
@@ -115,6 +141,17 @@ class Taxonomy:
                 skills[skill.id] = skill
         _validate_graph(skills)
         return skills
+
+
+def serialize_taxonomy(skills: Iterable[Skill]) -> bytes:
+    return "".join(skill.model_dump_json() + "\n" for skill in skills).encode()
+
+
+def write_atomic(path: Path, content: bytes) -> None:
+    with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temporary:
+        temporary.write(content)
+        temporary.close()
+        Path(temporary.name).replace(path)
 
 
 def _walk_prerequisites(
