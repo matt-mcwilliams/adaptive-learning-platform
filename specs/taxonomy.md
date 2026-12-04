@@ -79,7 +79,7 @@ If two existing skills should be merged, or an existing skill should be split in
 The following functions should be exposed:
 
 1. get_taxonomy(): return the whole taxonomy as a list of skills
-2. get_prerequisites(skill, recursive=False): return all of the direct prerequisites of a skill, or all prerequisites if recursive=True
+2. get_prerequisites(skill_id, recursive=False): return all of the direct prerequisites of a skill, or all prerequisites if recursive=True
 3. classify_question(question_data): update the taxonomy if needed and return a list of skills directly tested by the question
 
 #### 2.2.1 classify_question
@@ -126,6 +126,18 @@ The taxonomy should be stored separately from the questions and their classifica
 - Version of the taxonomy resulting from the classification.
 
 The taxonomy should be versioned so that changes can be reviewed and previous versions can be recovered. A taxonomy update should only be committed once the entire proposal has been validated.
+
+#### 2.2.4 Local Taxonomy Storage API
+
+`adaptive_math.taxonomy` uses `data/taxonomy.jsonl` relative to the source checkout, or the working directory at import time for an installed package. The file contains one UTF-8 JSON object per line, with the four fields in §2.1. Within an object, `prerequisite_ids` is an array of skill IDs and line breaks in `skill_specification` are JSON-escaped. An empty file represents an empty taxonomy.
+
+- `get_skill(skill_id)` returns an immutable `Skill` record. Lookup functions raise `KeyError` for an unknown ID.
+- `add_skill(skill)` inserts a record with a new ID, and `update_skill(skill)` replaces the record with the supplied existing ID. Both accept a `Skill` or a mapping of its four fields. An update to an unknown ID raises `KeyError`. Both operations validate the resulting graph before changing the working copy.
+- `get_prerequisites(skill_id, recursive=False)` returns direct prerequisites in their stored order. With `recursive=True`, it traverses prerequisites breadth-first and returns each skill once. `get_dependents(skill_id)` returns direct dependents in file or insertion order.
+- `validate()` raises `ValueError` for an invalid taxonomy. Structural validation covers the record schema, unique skill IDs, known prerequisites, duplicate prerequisite IDs, cycles, and redundant direct links. The specification's mathematical criteria still require review.
+- The first access loads the file. `load()` explicitly reloads it and discards unsaved edits only after successful validation. `save()` validates the working copy and atomically replaces the JSONL file. Edits stay in memory until `save()` succeeds.
+
+Use `Taxonomy(path)` to work with a separate existing JSONL file. Instances maintain independent working copies. If two instances save to the same file, the last save determines the file contents.
 
 ### 2.3 User Interface
 
