@@ -31,6 +31,17 @@ def test_default_api_loads_checked_in_file(
     default_taxonomy.validate()
 
 
+def test_current_taxonomy_includes_seed_skill_ids() -> None:
+    seed_path = default_taxonomy.DEFAULT_TAXONOMY_PATH.with_name("seed-taxonomy.jsonl")
+    seed = Taxonomy(seed_path)
+    seed.validate()
+    seed_ids = {skill.id for skill in seed.get_taxonomy()}
+    current_ids = {skill.id for skill in default_taxonomy.get_taxonomy()}
+
+    assert seed_ids
+    assert seed_ids <= current_ids
+
+
 def test_round_trip_and_explicit_save(taxonomy_file: Path) -> None:
     taxonomy = Taxonomy(taxonomy_file)
     taxonomy.validate()

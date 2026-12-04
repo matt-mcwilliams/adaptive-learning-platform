@@ -14,6 +14,14 @@ The project is in early development.
 
 The first milestone focuses on constructing a self-extending mathematical taxonomy from individual assessment items.
 
+## Taxonomy
+
+The [seed taxonomy](data/seed-taxonomy.jsonl) contains 21 reference skills in
+linear equations, algebraic manipulation, exponents and radicals, and fractions.
+Each follows the [taxonomy specification](specs/taxonomy.md) and includes worked
+examples. The [working taxonomy](data/taxonomy.jsonl) starts from this seed and
+is the file the classifier updates.
+
 ## Repository Structure
 
 - `src/` — Core implementation.

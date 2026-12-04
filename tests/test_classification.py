@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from adaptive_math.classification import (
     QuestionData,
     TaxonomyChanged,
 )
+from adaptive_math.classification.openai import INSTRUCTIONS
 from adaptive_math.classification.service import ModelProposal
 from adaptive_math.taxonomy import Taxonomy
 
@@ -36,6 +38,57 @@ def classifier(tmp_path):
     taxonomy.add_skill(skill("addition"))
     taxonomy.save()
     return QuestionClassifier(path, tmp_path / "history")
+
+
+@pytest.mark.parametrize(
+    ("index", "direct_id", "added_ids"),
+    [
+        (0, "evaluate-negative-integer-powers", []),
+        (1, "linear-equation-two-step", []),
+        (2, "evaluate-rational-powers-positive-bases", []),
+        (3, "find-coordinate-midpoint", ["find-coordinate-midpoint"]),
+    ],
+)
+def test_canonical_prompt_proposals_validate(classifier, index, direct_id, added_ids):
+    examples = re.findall(
+        r"^Item: ([^\n]+)\n.*?^```json\n(.*?)\n^```$",
+        INSTRUCTIONS,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert len(examples) == 4
+    item, output = examples[index]
+
+    taxonomy = Taxonomy(classifier.taxonomy_path)
+    for seed_skill in (
+        skill("evaluate-positive-integer-powers"),
+        skill("evaluate-negative-integer-powers", "evaluate-positive-integer-powers"),
+        skill("evaluate-unit-fraction-powers"),
+        skill(
+            "evaluate-rational-powers-positive-bases",
+            "evaluate-unit-fraction-powers",
+            "evaluate-negative-integer-powers",
+        ),
+        skill("linear-equation-one-step-add-subtract"),
+        skill("linear-equation-one-step-multiply-divide"),
+        skill(
+            "linear-equation-two-step",
+            "linear-equation-one-step-add-subtract",
+            "linear-equation-one-step-multiply-divide",
+        ),
+    ):
+        taxonomy.add_skill(seed_skill)
+    taxonomy.save()
+
+    record = classifier.classify(
+        QuestionData(text=item, images=[]),
+        lambda *_: ModelProposal(output, "test-model", "medium", "resp-test"),
+    )
+
+    assert [skill.id for skill in record.directly_tested_skills] == [direct_id]
+    assert [skill.id for skill in record.proposal.additions] == added_ids
+    assert record.proposal.updates == []
+    assert record.proposal.manual_review == []
+    assert (record.taxonomy_before != record.taxonomy_after) == bool(added_ids)
 
 
 @pytest.fixture

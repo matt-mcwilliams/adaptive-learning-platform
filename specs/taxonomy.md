@@ -74,6 +74,18 @@ An existing skill should not be updated or a new skill created simply because an
 
 If two existing skills should be merged, or an existing skill should be split into multiple skills, this should be specified in the LLM output for manual review. The classifier should not automatically merge or split skills, since doing so could invalidate previous classifications.
 
+#### 2.1.6 Skill Design Principles
+
+| Principle | Rule |
+| --- | --- |
+| Granularity | Separate competencies when a student could reasonably master one while systematically failing the other. |
+| Generalization | Skills should represent mathematical knowledge that transfers across problem formats and contexts. |
+| Diagnostic value | Separating two skills should provide meaningful information for subsequent instruction. |
+| Prerequisites | A prerequisite should represent knowledge necessary for mastery of the skill as specified. Use in one possible solution method is insufficient to establish a prerequisite. |
+| Reuse | Reuse an existing skill whenever its specification sufficiently encompasses the competency being assessed. |
+| Decomposition | Complex skills may have independently assessable constituent skills. |
+| Scope | Do not generalize a skill so broadly that mastery becomes difficult to assess reliably. |
+
 ### 2.2 Program Interface
 
 The following functions should be exposed:

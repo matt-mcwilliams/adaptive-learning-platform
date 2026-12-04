@@ -98,3 +98,50 @@ for each classification, and the hashes and graph validity of each taxonomy
 snapshot. Both final JSONLs matched their last recorded version. The run
 manifests, question indexes, and taxonomies remain in the ignored outputs
 directory. All 57 tests, Ruff lint and formatting, and mypy passed.
+
+## 2026-12-04 — Skill design principles
+
+Added a seven-rule table to §2.1.6 of the taxonomy specification to guide how
+skills are defined, assessed, and reused. Placing it after the taxonomy update
+rules preserves the numbering of the existing sections. Applying the principles
+to individual skills still requires mathematical judgment.
+
+Reviewed the table against the requested principles and existing taxonomy
+rules. All 57 tests, Ruff lint and formatting, and mypy passed.
+
+## 2026-12-04 — Seed taxonomy
+
+Defined the 21 requested reference skills in `data/seed-taxonomy.jsonl` and
+copied the validated records into the previously empty `data/taxonomy.jsonl`.
+Each skill has a stable ID, a mastery description, original worked examples,
+and a scope statement that distinguishes it from nearby skills.
+
+Prerequisite links encode knowledge needed for the stated skill. For example,
+two-step equations require both kinds of one-step equation solving. Binomial
+squares can be mastered through the square identity, so general binomial
+multiplication is an alternative method. Fraction comparison can likewise be
+mastered using multiple methods, including equivalent fractions or
+cross-products with positive denominators.
+
+Checked that both files contain all 21 requested skills, validated both
+graphs, and confirmed that the files are byte-identical at initialization.
+Added a test that verifies the seed loads and its IDs are available in the
+working taxonomy as its records evolve. All 58 tests, Ruff lint and
+formatting, and mypy passed. Classifier behavior with this seed remains
+unevaluated.
+
+## 2026-12-04 — Canonical classifier prompt examples
+
+Added four complete JSON proposals to the classifier prompt to illustrate the
+taxonomy's rules for reuse, directly tested skills, and additions. The negative
+integer power already fits its existing specification. The two-step equation
+and the negative rational power each assess a combined procedure, with their
+prerequisites represented in the worked steps. The midpoint item uses concrete
+endpoints and proposes a reusable coordinate geometry skill absent from the seed.
+The prompt directs the classifier to reuse any adequate midpoint skill supplied
+in a later taxonomy.
+
+The four examples passed schema and graph validation through `QuestionClassifier`
+using temporary copies of the seed taxonomy. The midpoint example was the only
+one to produce a taxonomy change. All 62 tests, Ruff lint and formatting, and
+mypy passed. Live model behavior with the revised prompt remains unevaluated.
