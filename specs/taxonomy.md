@@ -1,0 +1,183 @@
+# Taxonomy Specification
+
+## 1 Problem Statement
+
+The classifier must be able to accept an ACT question and then do two things:
+
+1. First, update the existing taxonomy if and only if the ACT question requires a new skill or reveals an inadequacy in the specification of an existing skill.
+2. Second, return a list of skills that the question directly tests.
+
+The taxonomy should be a directed acyclic graph, maintaining prerequisite relationships between skills.
+
+The classifier should only return the skills directly tested, and not any prerequisite skills that are only used as intermediate steps in the application of another skill.
+
+## 2 Proposed Solution
+
+### 2.1 Taxonomy Structure
+
+The taxonomy consists of skills containing the following fields:
+
+- id
+- skill_name
+- skill_specification
+- prerequisite_ids
+
+The id of a skill should not change when its name or specification is updated.
+
+#### 2.1.1 Skill Specification
+
+The skill_specification should be a multiline string with the following data:
+
+- Description of exactly what a student should be able to do if they have mastered this skill.
+- Several example problems or steps within a problem that a student who has mastered this skill should be able to answer, assuming they have mastered the prerequisites.
+- Any relevant distinctions between this skill and similar skills in the taxonomy, if necessary.
+
+#### 2.1.2 Skill Specificity
+
+Skills should be granular enough that it's rare but not impossible to only know part of a skill, but general enough that it isn't repetitive to teach two separate skills. For example, fraction multiplication and division should be separate, but complementary vs. supplementary angles should be the same skill (using the fact that their measures sum to 90 or 180 degrees, respectively).
+
+Two skills should generally be separate if:
+
+- It is reasonable for a student to have mastered one skill without having mastered the other.
+- Teaching a student one of the skills would not ordinarily teach them the other.
+- The skills require different mathematical knowledge or procedures, rather than simply applying the same knowledge in different contexts.
+
+Skills should represent mathematical knowledge and NOT test taking hacks such as plugging in the answer (although these "hacks" can be part of valid solutions).
+
+#### 2.1.3 Prerequisite Relationships
+
+A skill should have another skill as a prerequisite if knowledge of the other skill is necessary to master the first skill as specified.
+
+Only direct prerequisites should be stored in prerequisite_ids. Prerequisites that are already accounted for through another prerequisite should not be included redundantly.
+
+The existence of two different ways to solve a type of problem does not imply that both methods are prerequisites of the skill being tested. Alternative methods should be accounted for in the classification of individual questions rather than by treating all of them as necessary prerequisites.
+
+#### 2.1.4 Directly Tested Skills
+
+A skill is directly tested if the question requires the student to apply that skill as a mathematical objective in its own right, rather than only in the context of applying another skill.
+
+For example, solving sqrt(x) - 9 = 8 requires the student to isolate the radical, square both sides, and evaluate an integer power. If these skills are prerequisites of solving radical equations, the question should only be classified as directly testing the skill of solving radical equations.
+
+However, if a question requires the student to apply a prerequisite skill separately from the application of the skill for which it is a prerequisite, both skills should be returned.
+
+A skill does not necessarily have to be used in every possible solution to be directly tested. The classification should account for reasonable alternative solutions without treating every possible method of solving a question as a skill that the student must know.
+
+#### 2.1.5 Updating the Taxonomy
+
+The classifier should be able to do three things when mapping mathematical knowledge to the taxonomy:
+
+1. Reuse an existing skill if it adequately represents the mathematical knowledge being applied.
+2. Update an existing skill if it represents the same mathematical knowledge but its specification or prerequisite_ids are inadequate.
+3. Create a new skill if no existing skill adequately represents the mathematical knowledge being applied.
+
+An existing skill should not be updated or a new skill created simply because an ACT question presents an existing skill in a different context or uses different notation.
+
+If two existing skills should be merged, or an existing skill should be split into multiple skills, this should be specified in the LLM output for manual review. The classifier should not automatically merge or split skills, since doing so could invalidate previous classifications.
+
+### 2.2 Program Interface
+
+The following functions should be exposed:
+
+1. get_taxonomy(): return the whole taxonomy as a list of skills
+2. get_prerequisites(skill, recursive=False): return all of the direct prerequisites of a skill, or all prerequisites if recursive=True
+3. classify_question(question_data): update the taxonomy if needed and return a list of skills directly tested by the question
+
+#### 2.2.1 classify_question
+
+classify_question should do the following using an LLM:
+
+1. Create example solutions that a student might take with clearly labeled steps. Include multiple solutions if there are meaningfully different ways to solve the question.
+2. Assign a taxonomy skill to each mathematical step. Multiple steps may be part of the application of a single skill. If a step is a test taking hack, it should be identified as such and not assigned a skill solely on that basis.
+3. If a skill needs to be updated (for example due to an incomplete specification) or added (the skill doesn't exist in the taxonomy yet), that should be specified in the LLM output. Prerequisites should also be specified for any new skill.
+4. Determine which skills the question directly tests. If one of the skills is a prerequisite of a different skill that is returned, return it only if it's used in a way that requires it outside of the context of the other skill.
+5. Account for alternative solutions. For example, a quadratic equation can be solved by factoring or by using the quadratic formula. The classifier should distinguish the skill of solving quadratic equations from the skills used in each individual solution, rather than returning all of the possible methods as directly tested skills. If the question explicitly requires a particular method, that method should be accounted for in the classification.
+
+The LLM should return a structured classification proposal containing the following data:
+
+- Example solutions with the skills used in each step.
+- List of skills directly tested by the question and an explanation of why each skill was included.
+- List of skills to be added to the taxonomy, if any.
+- List of existing skills to be updated and the reason for each update, if any.
+- Any proposed merges or splits that require manual review.
+
+The program should validate the proposal, update the taxonomy if needed, and return the list of directly tested skills. The remaining data should be stored alongside the classification so that it can be reviewed later.
+
+#### 2.2.2 Taxonomy Validation
+
+The LLM should not be responsible for directly modifying the taxonomy. It should specify the modifications to be made, and the program should make the modifications if they are valid.
+
+The program must verify that:
+
+- All skill ids are unique.
+- All prerequisite_ids correspond to valid skills.
+- The taxonomy remains a directed acyclic graph.
+- All skills assigned to solution steps or returned by the classifier exist in the updated taxonomy.
+
+If any part of a proposed modification is invalid, no changes should be made to the taxonomy. The program should return an error or request a corrected proposal from the LLM.
+
+#### 2.2.3 Data Storage
+
+The taxonomy should be stored separately from the questions and their classifications. The following data should be stored for each classified question:
+
+- Original question data.
+- Classification proposal returned by the LLM.
+- List of skills directly tested.
+- Version of the taxonomy used for the classification.
+- Version of the taxonomy resulting from the classification.
+
+The taxonomy should be versioned so that changes can be reviewed and previous versions can be recovered. A taxonomy update should only be committed once the entire proposal has been validated.
+
+### 2.3 User Interface
+
+Users will input through an HTML document that communicates to the backend via an API. The interface should be simple but enable users to add pictures and text for the question that will be provided to the LLM's context.
+
+After classification, the user should be able to view:
+
+- The skills that the question directly tests.
+- The example solutions and the skills assigned to each step.
+- Any additions or modifications made to the taxonomy.
+- Any proposed modifications that require manual review.
+
+Users should also be able to view the existing taxonomy and the prerequisites of individual skills.
+
+### 2.4 LLM Details
+
+Use GPT-6.2 Sol with medium reasoning effort as the intended main driver. The model and reasoning effort should be configurable so that other models can be evaluated without changing the implementation of the classifier.
+
+Integrate ChatGPT OAuth access token authentication if the intended model and application are supported by a documented OAuth flow. If this is not supported, use an authorized API integration instead. Authentication and model availability should be verified before implementing this part of the program.
+
+## 3 Evaluation
+
+### 3.1 Classification Accuracy
+
+Manually classify a set of representative ACT questions using the same version of the taxonomy and compare these classifications to the output of the classifier.
+
+Evaluate whether the classifier is:
+
+- Returning skills that the question does not directly test.
+- Failing to return skills that the question directly tests.
+- Creating unnecessary skills instead of using existing skills.
+- Incorrectly assigning prerequisite relationships.
+
+Precision, recall, and F1 should be calculated for the directly tested skills using a fixed taxonomy. Individual errors should be reviewed to determine whether the issue is with the classifier or the specification of the taxonomy itself.
+
+### 3.2 Taxonomy Consistency
+
+The same set of questions should be processed in different orders starting from the same initial taxonomy to determine the extent to which the resulting taxonomy depends on the order in which questions are classified.
+
+The resulting taxonomies should be compared based on the mathematical knowledge represented by the skills and their prerequisite relationships, rather than their ids or names alone.
+
+The number of new skills created per question should also be tracked to determine whether the classifier is increasingly able to reuse existing skills as the taxonomy grows.
+
+### 3.3 Program Performance
+
+The following data should be recorded for each classification:
+
+- Number of input and output tokens used.
+- Time taken to classify the question.
+- Number of skills created or updated.
+- Number of failed validation attempts.
+
+## 4 Initial Scope
+
+The initial implementation should be limited to constructing and evaluating the taxonomy using ACT Math questions. Student mastery estimation, lesson generation, and adaptive question selection should be implemented separately once the taxonomy and classifier are sufficiently reliable.
