@@ -15,6 +15,7 @@ class ModelResponse:
     text: str
     model: str
     id: str
+    usage: dict[str, object] | None = None
 
 
 class InferenceError(ValueError):
@@ -28,14 +29,14 @@ class ResponsesClient:
         self.model = model
         self.reasoning_effort = reasoning_effort
 
-    def complete(
+    def request_body(
         self,
         messages: list[dict[str, object]],
         *,
-        access_token: str,
         schema: dict[str, Any],
         schema_name: str,
-    ) -> ModelResponse:
+    ) -> bytes:
+        """Serialize the exact JSON body sent to the Responses endpoint."""
         payload = {
             "model": self.model,
             "reasoning": {"effort": self.reasoning_effort},
@@ -52,9 +53,19 @@ class ResponsesClient:
             "stream": True,
             "max_output_tokens": 16_384,
         }
+        return json.dumps(payload).encode()
+
+    def complete(
+        self,
+        messages: list[dict[str, object]],
+        *,
+        access_token: str,
+        schema: dict[str, Any],
+        schema_name: str,
+    ) -> ModelResponse:
         request = Request(
             f"{RESOURCE}/responses",
-            data=json.dumps(payload).encode(),
+            data=self.request_body(messages, schema=schema, schema_name=schema_name),
             headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
             method="POST",
         )
@@ -101,7 +112,13 @@ class ResponsesClient:
                 ]
                 if len(answers) != 1 or not isinstance(answers[0], str):
                     raise InferenceError("OpenAI returned no complete classification.")
-                return ModelResponse(answers[0], response["model"], response["id"])
+                usage = response.get("usage")
+                return ModelResponse(
+                    answers[0],
+                    response["model"],
+                    response["id"],
+                    usage if isinstance(usage, dict) else None,
+                )
             if kind == "response.incomplete":
                 raise InferenceError("OpenAI did not finish the classification.")
             if kind == "response.failed":

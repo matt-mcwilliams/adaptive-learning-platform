@@ -237,3 +237,53 @@ calls mocked. All 80 tests, Ruff lint and formatting, and mypy passed.
 Classification behavior with the new datasets remains unevaluated. The forms
 share two items. 25MC4 question 3 matches 26MC1 question 7, and question 16
 appears on both forms.
+
+## 2026-12-05 — Hand-reviewed skill-pair benchmark
+
+Added `experiments/001-taxonomy-construction/evaluator.py` to measure exact
+verdict agreement with the 50 hand-reviewed skill pairs in the local run-2
+JSONL. The command scores the saved Luna judgments locally by default.
+`--live` adds fresh judgments through the same pairing, review prompt, and
+batching code as the taxonomy evaluator. The report records confusion counts,
+per-verdict precision, recall and F1, and agreement by category and pair.
+
+The source JSONL has SHA-256
+`e56174c312b204f428c5c855ce1150a36d4e639fb0271cdbe8f7e8dfad04ccf5`.
+The saved GPT-6 Luna judgments at medium reasoning effort agreed with 36 of 50
+hand labels. All ten pairs selected for suspicious Luna judgments disagreed.
+The selected sample and the original full-evaluation batches limit how this
+score can be compared with fresh runs on the 50 pairs alone.
+
+Verified the command against the local file and tested live mode with a mocked
+ChatGPT session, including the exact skill-only request and response alignment.
+All 85 tests, Ruff lint and formatting, and mypy passed. Fresh model performance
+on the benchmark remains unmeasured.
+
+## 2026-12-05 — Taxonomy evaluator refactor and experiment profiles
+
+Split taxonomy artifact loading and comparison, benchmark scoring, evaluator
+configuration, semantic requests, and shared CLI setup into separate modules.
+Both CLI commands retain their defaults. Named TOML profiles control model,
+effort, batch size, ordering, seed, instructions, input and response formats,
+repetitions, and aggregation. Default repetition yields the original verdict.
+Additional repetitions can require a strict majority or unanimity, with
+unresolved votes reported as uncertain.
+
+Reports now retain the exact prompt, schema, and batch input with SHA-256
+fingerprints for each, the serialized request body, and the input data. A batch
+also records its response ID, returned model, raw output, and available token
+usage. Taxonomy history hashes are based on the bytes the evaluator parsed.
+The HTML maintenance guide explains request flow, the four comparison metrics,
+benchmark scoring, experiment setup, and interpretation limits.
+
+Compared the previous evaluator and the refactor on all five local run-2
+generations with mocked judgments. All 435 default request bodies were
+byte-identical, and all existing report fields matched. Offline rescoring
+preserved the saved benchmark’s 36 of 50 matches and all previous metrics.
+The 92 tests include a mocked Responses stream that verifies body hashes,
+token usage, repetition, and scoring. Ruff checks and mypy passed. The HTML
+guide was checked in Chromium at desktop and mobile widths.
+
+Fresh model performance remains unmeasured. Pair selection remains
+quadratic, and the CLI aborts on an invalid batch. The historical local
+run-2 checkpoint scripts depend on the evaluator at revision 01e189e.

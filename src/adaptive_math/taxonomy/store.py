@@ -126,21 +126,24 @@ class Taxonomy:
         return self._skills
 
     def _read(self) -> dict[str, Skill]:
-        skills: dict[str, Skill] = {}
         with self._path.open(encoding="utf-8") as source:
-            for line_number, line in enumerate(source, start=1):
-                location = f"{self._path}:{line_number}"
-                try:
-                    skill = Skill.model_validate_json(line)
-                except ValidationError as error:
-                    raise ValueError(
-                        f"{location}: Invalid skill record: {error}"
-                    ) from error
-                if skill.id in skills:
-                    raise ValueError(f"{location}: Duplicate skill ID {skill.id!r}")
-                skills[skill.id] = skill
-        _validate_graph(skills)
-        return skills
+            return parse_taxonomy(source, self._path)
+
+
+def parse_taxonomy(lines: Iterable[str], path: Path) -> dict[str, Skill]:
+    """Load a skill graph from the given lines and use path in diagnostics."""
+    skills: dict[str, Skill] = {}
+    for line_number, line in enumerate(lines, start=1):
+        location = f"{path}:{line_number}"
+        try:
+            skill = Skill.model_validate_json(line)
+        except ValidationError as error:
+            raise ValueError(f"{location}: Invalid skill record: {error}") from error
+        if skill.id in skills:
+            raise ValueError(f"{location}: Duplicate skill ID {skill.id!r}")
+        skills[skill.id] = skill
+    _validate_graph(skills)
+    return skills
 
 
 def serialize_taxonomy(skills: Iterable[Skill]) -> bytes:

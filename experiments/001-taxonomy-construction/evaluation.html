@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taxonomy evaluation and skill-pair benchmarking</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f7f8f5;
+    --white: #fff;
+    --ink: #1b2b2b;
+    --muted: #425450;
+    --teal: #12594e;
+    --sea: #e7f1ed;
+    --violet: #523c77;
+    --lilac: #f0ecf7;
+    --line: #d2ddd6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 1rem/1.65 system-ui, sans-serif;
+  }
+  .frame { width: min(72rem, calc(100% - 3rem)); margin-inline: auto; }
+  header {
+    background: var(--sea);
+    border-block-end: 1px solid var(--line);
+    padding: clamp(2rem, 6vw, 4.5rem) 0 1.8rem;
+  }
+  h1, h2, h3, p { margin-block: 0; }
+  h1, h2 { font-family: Georgia, serif; font-weight: 600; letter-spacing: -.025em; }
+  h1 { max-width: 19ch; font-size: clamp(2.25rem, 5.1vw, 4.2rem); line-height: 1.07; }
+  h2 { margin-block-end: .95rem; font-size: clamp(1.75rem, 3vw, 2.55rem); line-height: 1.16; }
+  h3 { margin-block-end: .45rem; font-size: 1.08rem; line-height: 1.4; }
+  .subheading { margin-block-start: 1.25rem; }
+  p + p, p + pre, pre + p, ul + p { margin-block-start: .75rem; }
+  p + .grid, p + .walkthrough { margin-block-start: .9rem; }
+  .intro { max-width: 64ch; margin-block-start: 1rem; font-size: 1.1rem; color: var(--muted); }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin-block-start: 1.5rem; }
+  nav a { font-size: .93rem; font-weight: 650; }
+  a { color: var(--teal); text-underline-offset: .2em; }
+  a:focus-visible { outline: 2px solid var(--violet); outline-offset: 4px; }
+  main { padding-block: 1rem 3rem; }
+  section { padding-block: 2.35rem; border-block-end: 1px solid var(--line); }
+  section > p, section > ul { max-width: 80ch; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+  .card { padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--white); }
+  .callout {
+    margin-block: 1rem 0;
+    padding: .8rem 1rem;
+    border-inline-start: 3px solid var(--teal);
+    background: var(--sea);
+  }
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: .45rem;
+    list-style: none;
+    margin: 1rem 0;
+    padding: 0;
+  }
+  .flow li {
+    flex: 1;
+    min-width: 0;
+    padding: .65rem .8rem;
+    background: var(--sea);
+    border-radius: .5rem;
+    font-size: .91rem;
+    line-height: 1.45;
+  }
+  .flow li.model { background: var(--lilac); color: var(--violet); }
+  .flow li.arrow {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--muted);
+    background: transparent;
+    font-size: 1.2rem;
+  }
+  .flow strong { display: block; margin-block-end: .25rem; }
+  figure { margin: 1rem 0 0; }
+  figcaption { font-size: .92rem; color: var(--muted); }
+  dl { display: grid; grid-template-columns: minmax(13rem, 1fr) 3fr; margin: 0; }
+  dt, dd { margin: 0; padding: .6rem .75rem; border-block-end: 1px solid var(--line); }
+  dt { font-weight: 650; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; font-size: .91em; }
+  code { overflow-wrap: anywhere; }
+  pre {
+    margin: 0;
+    padding: .9rem 1rem;
+    overflow-x: auto;
+    background: #243632;
+    color: #f5f8f6;
+    border-radius: .5rem;
+    line-height: 1.55;
+    tab-size: 2;
+  }
+  pre code { overflow-wrap: normal; font-size: 1em; }
+  ol.walkthrough { margin: 0; padding-inline-start: 1.6rem; }
+  .walkthrough > li { padding-inline-start: .4rem; margin-block-end: 1rem; }
+  .walkthrough > li::marker { font-weight: 700; color: var(--teal); }
+  ul.notes { padding-inline-start: 1.3rem; }
+  .notes li + li { margin-block-start: .5rem; }
+  @media (max-width: 760px) {
+    .frame { width: calc(100% - 2rem); }
+    .flow { flex-direction: column; gap: .25rem; }
+    .flow li.arrow { transform: rotate(90deg); line-height: 1; }
+  }
+  @media (max-width: 600px) {
+    .grid, dl { grid-template-columns: 1fr; }
+    dt { border: 0; padding-block-end: 0; }
+    dd { padding-block-start: .16rem; }
+    pre { white-space: pre-wrap; }
+    pre code { overflow-wrap: anywhere; }
+  }
+  @media print {
+    body, header, pre, .card { color: #000; background: #fff; }
+    pre { white-space: pre-wrap; border: 1px solid #aaa; }
+    nav { display: none; }
+    h2, h3 { break-after: avoid; }
+    figure, .card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="frame">
+    <h1>Taxonomy evaluation and skill-pair benchmarking</h1>
+    <p class="intro">Two commands share one semantic evaluator. One compares saved
+      taxonomy generations. The other measures the evaluator’s agreement with human
+      judgments about individual skill pairs.</p>
+    <nav aria-label="Contents">
+      <a href="#architecture">Architecture</a>
+      <a href="#files">File map</a>
+      <a href="#structures">Data structures</a>
+      <a href="#walkthrough">Walkthrough</a>
+      <a href="#metrics">Metrics</a>
+      <a href="#configuration">Experiments</a>
+      <a href="#reports">Provenance</a>
+      <a href="#limitations">Limitations</a>
+    </nav>
+  </div>
+</header>
+<main class="frame">
+  <section id="architecture">
+    <h2>Where the two commands meet</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Evaluate a generated taxonomy</h3>
+        <p><code>evaluate.py</code> reads final skill graphs and any saved question
+          classifications. It requests semantic judgments as evidence for redundancy and
+          agreement scores. A standalone graph supplies skill and edge metrics.</p>
+      </article>
+      <article class="card">
+        <h3>Benchmark the semantic evaluator</h3>
+        <p><code>evaluator.py</code> reads annotated skill pairs and measures exact
+          verdict agreement with the hand labels. It scores the saved judgments offline.
+          <code>--live</code> adds a separate score for fresh judgments.</p>
+      </article>
+    </div>
+    <figure>
+      <ol class="flow" aria-label="Taxonomy evaluation data flow">
+        <li><strong>Saved generation</strong>Final taxonomy and optional history</li>
+        <li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Pair selection</strong>Final skills and eligible historical skills</li>
+        <li class="arrow" aria-hidden="true">→</li>
+        <li class="model"><strong>Semantic review</strong>Validate and aggregate model verdicts</li>
+        <li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Taxonomy comparison</strong>Apply fixed rules and report by run</li>
+      </ol>
+      <figcaption>Taxonomy evaluation uses the semantic review to compare definitions across IDs.</figcaption>
+    </figure>
+    <figure>
+      <ol class="flow" aria-label="Benchmark data flow">
+        <li><strong>Reviewed JSONL</strong>Definitions, hand labels, saved predictions</li>
+        <li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Choose predictions</strong>Use saved verdicts, or add fresh verdicts through semantic review</li>
+        <li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Benchmark scoring</strong>Compare predictions with local hand labels</li>
+      </ol>
+      <figcaption>The offline path goes straight to scoring. Live mode adds a second set of scores.</figcaption>
+    </figure>
+  </section>
+
+  <section id="files">
+    <h2>Directory and file map</h2>
+    <dl>
+      <dt><code>run.py</code></dt>
+      <dd>Builds a taxonomy generation from ordered assessment items. Also provides CLI sign-in.</dd>
+      <dt><a href="evaluate.py"><code>evaluate.py</code></a></dt>
+      <dd>Orchestrates loading runs, requesting judgments, and writing the taxonomy report.</dd>
+      <dt><a href="evaluator.py"><code>evaluator.py</code></a></dt>
+      <dd>Orchestrates the saved and optional live benchmark from a review JSONL.</dd>
+      <dt><a href="taxonomy_inputs.py"><code>taxonomy_inputs.py</code></a></dt>
+      <dd>Loads and validates saved artifacts. Converts them to typed records and computes provenance.</dd>
+      <dt><a href="taxonomy_comparison.py"><code>taxonomy_comparison.py</code></a></dt>
+      <dd>Selects needed skill pairs and calculates deterministic graph and classification metrics.</dd>
+      <dt><a href="benchmark_scoring.py"><code>benchmark_scoring.py</code></a></dt>
+      <dd>Validates annotations and scores one prediction per review row in the original order.</dd>
+      <dt><a href="semantic_review.py"><code>semantic_review.py</code></a></dt>
+      <dd>Normalizes pair keys, prepares batches, calls the transport, validates replies, aggregates
+        repetitions, and records what happened.</dd>
+      <dt><a href="evaluation_config.py"><code>evaluation_config.py</code></a> and
+        <a href="evaluation.toml"><code>evaluation.toml</code></a></dt>
+      <dd>Define valid settings, the prompt and schema profiles, and named experiment configurations.</dd>
+      <dt><a href="evaluation_cli.py"><code>evaluation_cli.py</code></a></dt>
+      <dd>Shared command-line settings and lazy sign-in for live requests.</dd>
+      <dt><code>outputs/</code></dt>
+      <dd>Local, Git-ignored generation directories, exported taxonomies, hand review, and reports.</dd>
+    </dl>
+    <p>The shared Responses transport serializes the request body and reads completed model
+      responses and usage. The evaluator tests exercise the commands with local fixtures and
+      mocked model replies.</p>
+    <p><a href="../../src/adaptive_math/chatgpt/responses.py">Responses transport</a> ·
+      <a href="../../tests/test_experiment_evaluator.py">Evaluator tests</a> ·
+      <a href="../../specs/taxonomy.md">Taxonomy specification</a></p>
+  </section>
+
+  <section id="structures">
+    <h2>The data that crosses each boundary</h2>
+    <dl>
+      <dt><code>Run</code></dt>
+      <dd>Final <code>Skill</code> records keyed by ID, plus optional history and manifest. A direct
+        edge is oriented from a skill to its prerequisite. A run path can be a directory or
+        an export. <code>NAME-taxonomy.jsonl</code> can find its history in sibling <code>NAME/</code>.</dd>
+      <dt><code>QuestionResult</code></dt>
+      <dd>Saved question content hash, directly tested skill snapshots, abstention flag, and classifier
+        settings. Its lookup key is <code>(test_key, question_number)</code>. The loader validates
+        record IDs and checks that the final taxonomy matches the last classification version.</dd>
+      <dt><code>Definition</code> and <code>Pair</code></dt>
+      <dd>A definition is the stripped <code>(name, specification)</code> tuple. A pair is two
+        definitions in canonical lexicographic order. This lets the same semantic answer
+        serve multiple skill IDs or review rows. Identical definitions resolve locally as
+        <code>equivalent</code>.</dd>
+      <dt><code>Verdict</code> and <code>Outcome</code></dt>
+      <dd>A verdict describes the semantic relation between two definitions. An outcome describes
+        one item’s comparison against another run, such as <code>match</code>, <code>uncertain</code>,
+        or <code>missing</code>.</dd>
+      <dt><code>ReviewedPair</code></dt>
+      <dd>A benchmark row with a unique <code>pair_id</code>, a category, two skill definitions, a
+        <code>manual_verdict</code>, and saved <code>luna</code> judgment metadata.</dd>
+      <dt><code>ReviewReport</code></dt>
+      <dd>Resolved settings, instruction and schema hashes, eligible pair dataset hash, verdict counts,
+        and one request and response record per batch. Scorers receive a separate
+        <code>dict[Pair, Verdict]</code> containing the aggregated judgments.</dd>
+    </dl>
+  </section>
+
+  <section id="walkthrough">
+    <h2>Trace one pair through both reports</h2>
+    <p>This example uses original illustrative skill definitions and a hypothetical model reply.</p>
+    <ol class="walkthrough">
+      <li>
+        <h3>Read the two definitions</h3>
+        <p>Suppose run A has <code>unit-rate</code>, named “Compute unit rates,” whose specification
+          says “Divide a total quantity by its number of units.” Run B has <code>per-unit</code>,
+          named “Find a per-unit rate,” with “Find the amount that corresponds to one unit by
+          division.” A benchmark row can carry these same definitions under <code>left</code>
+          and <code>right</code>, with <code>manual_verdict</code> set to <code>equivalent</code>.</p>
+        <p>Taxonomy evaluation starts with every unordered pair of unique final definitions across
+          the runs. It also adds pairs needed for comparable questions with the same number of
+          recorded skills. Those saved definitions can differ from the final skills. The benchmark
+          starts with the annotated pairs and deduplicates requests by definition.</p>
+      </li>
+      <li>
+        <h3>Build a request</h3>
+        <p>The default ordering sorts canonical keys and the default batch size is 50. In a batch
+          containing only this pair, the developer message contains the evaluator instructions and
+          the user message contains the following JSON.</p>
+        <pre><code>{
+  "definitions": [
+    ["Compute unit rates", "Divide a total quantity by its number of units."],
+    ["Find a per-unit rate", "Find the amount that corresponds to one unit by division."]
+  ],
+  "pairs": [[0, 1]]
+}</code></pre>
+        <p><code>[0, 1]</code> points into this batch’s definition table. The request also contains
+          the selected model, effort, and strict JSON response schema. It sends names
+          and specifications, including any examples embedded in the specifications.
+          Question content, graph IDs, and annotations stay local.</p>
+      </li>
+      <li>
+        <h3>Validate and align the reply</h3>
+        <pre><code>{"judgments": [{"index": 0, "verdict": "equivalent"}]}</code></pre>
+        <p><code>index: 0</code> addresses the first entry in <code>pairs</code>. The parser
+          validates the schema and requires exactly one judgment for every index from zero
+          through the batch size minus one. It restores batch order if the reply reordered the
+          judgments. An invalid or incomplete batch fails the command.</p>
+        <p>The lookup key is the same canonical pair across repetitions. One repetition yields
+          its verdict directly. If three repetitions return <code>equivalent</code>,
+          <code>distinct</code>, and <code>equivalent</code>, majority voting returns
+          <code>equivalent</code> and unanimity returns <code>uncertain</code>.</p>
+      </li>
+      <li>
+        <h3>Use the same verdict in two ways</h3>
+        <p>The taxonomy report marks <code>unit-rate</code> as having a concept match in run B.
+          The same lookup can contribute to matching recorded classifications and edge endpoints.
+          In the benchmark, the verdict matches the hand label and increments the
+          <code>equivalent</code> row and <code>equivalent</code> column of the confusion matrix.
+          The benchmark report also includes the pair ID, category, expected and predicted
+          verdicts, and match flag.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="metrics">
+    <h2>How the scores are calculated</h2>
+    <p>Taxonomy size counts final skill records. Prerequisite count counts direct edges.
+      The other four metrics use the pair judgments as described below.</p>
+    <div class="grid">
+      <article class="card">
+        <h3>Redundancy</h3>
+        <p>Check every unordered pair of skill records within a run. Flag
+          <code>equivalent</code> and <code>redundant_overlap</code>. With three skills and one
+          flagged pair, the flagged fraction is <code>1/3</code>. An uncertain pair stays in the
+          denominator. <code>has_redundancy</code> is <code>true</code> if any pair is flagged,
+          <code>null</code> if there are only uncertain or distinct pairs and at least one is
+          uncertain, and <code>false</code> otherwise. With zero pairs the fraction is
+          <code>null</code>.</p>
+      </article>
+      <article class="card">
+        <h3>Concept agreement</h3>
+        <p>For each final skill, look for an equivalent definition in each other run. Two
+          equivalent copies in B give one vote for A’s unit-rate skill. A run with only
+          redundant overlap gives zero. A possible but unconfirmed equivalent produces an
+          <code>uncertain</code> outcome when there is no confirmed match.</p>
+      </article>
+      <article class="card">
+        <h3>Classification agreement</h3>
+        <p>Match by question key and content hash. If A recorded {unit rate, interpret ratio}
+          and B recorded {ratio interpretation, per-unit rate}, agreement requires a separate
+          equivalent partner for each skill. Matching can reassign an earlier partner to find
+          a complete pairing. A full pairing that needs an uncertain verdict produces
+          <code>uncertain</code>. Different skill counts or no possible full pairing produce
+          <code>different</code>.</p>
+        <p>Other outcomes are <code>unavailable</code> for absent history,
+          <code>missing</code> for an absent question key, <code>different_question</code> for a
+          different content hash, and <code>abstained</code> for an abstention or an empty
+          directly tested set.</p>
+      </article>
+      <article class="card">
+        <h3>Prerequisite agreement</h3>
+        <p>For each direct edge in A, look for a direct edge in B with equivalent endpoints in
+          the same roles. <code>unit rate → interpret ratio</code> matches
+          <code>per-unit rate → ratio interpretation</code> if both endpoint pairs are equivalent.
+          The reversed edge and an indirect chain give zero votes. A candidate edge with an
+          uncertain endpoint and no different endpoint can yield <code>uncertain</code>.</p>
+      </article>
+    </div>
+    <p class="callout">For each agreement metric, an item is included when it matches at least
+      <code>ceil(0.4 × number of other runs)</code>. Out of three other runs, two matches include
+      the item. One match, one abstention, and one unavailable history yield support of
+      <code>1/3</code>. The summary divides included items by the focal run’s item count.
+      With a single run, agreement support and inclusion are <code>null</code>.</p>
+
+    <h3 class="subheading">Benchmark scoring</h3>
+    <p>Each row counts once, even when two rows share the same live pair. Exact accuracy is matches
+      divided by rows. With four pairs, three exact verdict matches give 75%. Confusion matrix rows
+      are hand labels and columns are predictions. For a label with two hand examples, three
+      predictions, and one correct prediction, precision is <code>1/3</code>, recall is
+      <code>1/2</code>, and F1 is <code>2 × 1 / (2 + 3) = 0.4</code>. A zero denominator yields
+      <code>null</code>. The report also gives accuracy by review category.
+      <code>uncertain</code> is a label like the other three for exact agreement.</p>
+  </section>
+
+  <section id="configuration">
+    <h2>Run or define an experiment</h2>
+    <p>Run these commands from the repository root. Replace the generation paths with your
+      saved inputs. Choose a fresh report filename for each run you want to retain.</p>
+    <pre><code>exp=experiments/001-taxonomy-construction
+
+# Compare saved generations
+uv run python "$exp/evaluate.py" path/to/run-a path/to/run-b-taxonomy.jsonl
+
+# Score saved judgments from the local hand review
+uv run python "$exp/evaluator.py"
+
+# Add a fresh benchmark with seeded ordering and repeat votes
+uv run python "$exp/evaluator.py" --live --experiment order_check \
+  &gt; "$exp/outputs/order-check.json"
+
+# Choose an alternate format, with a model override
+uv run python "$exp/evaluate.py" --experiment explained \
+  --model MODEL path/to/run-a path/to/run-b
+
+# Use a local configuration and review file
+uv run python "$exp/evaluator.py" path/to/review.jsonl --live \
+  --config path/to/evaluation.toml --experiment single_pair</code></pre>
+    <p>By default the benchmark expects <code>outputs/run-2/skill-pair-review-50.jsonl</code>
+      under this directory. The review file and saved generations are local artifacts.
+      Live commands write progress and sign-in prompts to stderr and the JSON report to stdout.
+      After the first live request, subsequent requests reuse the same CLI sign-in.
+      <code>evaluate.py --sign-out</code> ends the saved session. An offline benchmark or a
+      taxonomy comparison with only identical definitions needs no sign-in.</p>
+
+    <h3 class="subheading">Experimental variables</h3>
+    <dl>
+      <dt><code>model</code>, <code>reasoning_effort</code></dt>
+      <dd>The requested model and provider reasoning setting. The defaults are
+        <code>gpt-6-luna</code> and <code>medium</code>.</dd>
+      <dt><code>batch_size</code></dt>
+      <dd>The maximum number of pairs per request, 50 by default. A size of one isolates pairs
+        and increases the number of requests.</dd>
+      <dt><code>pair_order</code>, <code>seed</code></dt>
+      <dd><code>sorted</code> is the default. <code>reversed</code> reverses the sorted order.
+        <code>input</code> uses first encounter order from the supplied files.
+        <code>shuffled</code> shuffles the sorted pairs using <code>seed + repetition - 1</code>
+        for one-based repetitions. The default seed is zero and controls batch order locally.</dd>
+      <dt><code>instructions</code></dt>
+      <dd>Optional full replacement of the developer message. With no override, the default
+        taxonomy review prompt describes the active input format and requests a rationale
+        if the schema requires one.</dd>
+      <dt><code>input_representation</code></dt>
+      <dd><code>indexed</code> uses the shared definition table above. <code>inline</code> embeds
+        a <code>left</code> and <code>right</code> object with <code>name</code> and
+        <code>specification</code> in each pair.</dd>
+      <dt><code>response_schema</code></dt>
+      <dd><code>indexed</code> requires <code>index</code> and <code>verdict</code>.
+        <code>indexed_with_rationale</code> also requires a string <code>rationale</code>.
+        Both use the same four verdicts and the same index validation. Rationales appear in
+        the recorded output for inspection.</dd>
+      <dt><code>repetitions</code>, <code>aggregation</code></dt>
+      <dd>One repetition is the default. <code>majority</code> requires more than half the
+        votes for one verdict. <code>unanimous</code> requires every vote to agree. If the
+        condition fails, the result is <code>uncertain</code>. A model’s <code>uncertain</code>
+        verdict participates in voting.</dd>
+    </dl>
+    <p>The CLI loads <code>evaluation.toml</code> when you select a named experiment.
+      <code>--config PATH</code> selects another file and uses its <code>default</code> table if
+      you omit the name. Named experiments use the table and built-in defaults, with explicit
+      model and effort flags taking precedence. With neither experiment nor config selected,
+      the same flags override <code>ADAPTIVE_MATH_MODEL</code> and
+      <code>ADAPTIVE_MATH_REASONING_EFFORT</code>.</p>
+
+    <h3 class="subheading">Add a configuration</h3>
+    <p>Add a table with a unique name to <code>evaluation.toml</code> or to a separate
+      TOML file. Omitted fields get their defaults. This isolates batch size and
+      sets the same prompt, schema, and model as the default run.</p>
+    <pre><code>[experiments.single_pair]
+batch_size = 1</code></pre>
+    <p>To test a new prompt, add a multiline <code>instructions</code> value and describe the
+      selected input format, response indices, and verdict vocabulary. A new response
+      shape belongs in the Pydantic response models in <code>evaluation_config.py</code>.
+      A new input format belongs in <code>batch_input</code> with matching prompt text.
+      Both formats converge on the same canonical pair and verdict lookup.</p>
+  </section>
+
+  <section id="reports">
+    <h2>What the report lets you reproduce</h2>
+    <p><code>semantic_review</code> in the taxonomy report and <code>live</code> in the benchmark
+      report hold the same provenance. They include the experiment name, resolved settings,
+      exact developer instructions, schema name and schema, and verdict counts for submitted
+      pairs after aggregation.</p>
+    <dl>
+      <dt>Dataset hashes</dt>
+      <dd>The benchmark hashes the original JSONL bytes. Each generation hashes the taxonomy
+        and the history files it loaded, including individual classification records.
+        The run manifest carries the original assessment dataset, seed, and classifier
+        prompt hashes when available. A sorted question set hash ignores processing order.
+        <code>pair_dataset_sha256</code> hashes the UTF-8 JSON of the sorted unique submitted
+        pairs, with Unicode preserved, before batching and repetition.</dd>
+      <dt>Instruction and schema hashes</dt>
+      <dd>Instructions are hashed as UTF-8 text. The selected JSON schema is hashed with the
+        same JSON encoding used in the request body, including property order.</dd>
+      <dt>Per-batch evidence</dt>
+      <dd>Each entry records the exact user message and its UTF-8 hash, the hash of the full
+        serialized HTTP body, raw response text, one-based batch and repetition numbers,
+        requested pair count, returned model and response ID, and token usage when supplied.
+        Usage is <code>null</code> when unavailable.</dd>
+      <dt>Historical benchmark evidence</dt>
+      <dd>The <code>saved</code> section retains model and effort and any recorded response ID
+        or usage. Its original request bodies can be assessed only with the historical
+        generation artifacts.</dd>
+    </dl>
+    <p>Save the report with its source artifacts and code revision (<code>git rev-parse HEAD</code>).
+      The recorded developer and user messages, schema, model, and effort can be passed to
+      <code>ResponsesClient.request_body</code> on that checkout to verify the body SHA-256.
+      These report files contain skill definitions and model output, so keep reports from
+      private inputs in the ignored <code>outputs/</code> directory.</p>
+  </section>
+
+  <section id="limitations">
+    <h2>Limits when interpreting results</h2>
+    <ul class="notes">
+      <li>The hand-reviewed set deliberately includes suspicious saved Luna judgments.
+        Its accuracy describes that selected set. The original judgments came from larger,
+        different batches. Use a representative, independently labeled set to estimate
+        broader performance.</li>
+      <li>Changing order can change both the position and the neighboring pairs in each batch.
+        Endpoints are always ordered canonically, so an order experiment measures batch
+        placement effects. The seed controls local shuffling only. Live responses can change
+        across repeats, model revisions, and provider conditions.</li>
+      <li>Pairwise equivalence judgments can be inconsistent across triples. Concept agreement
+        counts independent matches per run. Classification agreement alone requires
+        one-to-one partners. Exact duplicate definitions bypass inference.</li>
+      <li>The 40% rule is a support threshold over selected runs. Missing data and abstentions
+        lower support. Agreement measures consistency across those runs. The fixed-taxonomy
+        accuracy baseline and evidence about student learning require separate evaluation.</li>
+      <li>Reviewing all final definition pairs grows quadratically. Repetition increases request
+        count, and a failed batch stops the command. Reports describe successful invocations,
+        with no checkpoint for resuming a failed evaluation.</li>
+      <li>The local run-2 checkpoint scripts depend on internal functions from the historical
+        evaluator at <code>01e189e</code>. Use that revision to interpret or resume those checkpoints.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

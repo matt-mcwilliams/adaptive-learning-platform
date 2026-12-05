@@ -1,0 +1,13 @@
+[experiments.default]
+
+[experiments.order_check]
+batch_size = 20
+pair_order = "shuffled"
+seed = 17
+repetitions = 3
+aggregation = "majority"
+
+[experiments.explained]
+batch_size = 10
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
