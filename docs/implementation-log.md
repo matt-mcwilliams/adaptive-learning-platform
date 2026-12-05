@@ -212,3 +212,28 @@ reuse after restart, concurrent access during rotation, file permissions,
 terminal and temporary refresh errors, and sign-out. Git ignore checks
 covered the credential, temporary write, and lock filenames. Live sign-in,
 account-level Luna access, and the four saved generations remain unverified.
+
+## 2026-12-04 — Private datasets for the second experiment run
+
+Prepared 25MC4 Math questions 1–30 for the item-order comparison from the local
+`data/private/master-test-map-math.json` export. Its SHA-256 is
+`3b7dfaeae57d0cb4cbf30bc317da26335f7a2940f8d8a1e49660409d47463673`.
+The five private `run-2` JSONLs use the first run's LaTeX format with A–D
+choices, optional local diagram links, and no answer keys. The ordered file's
+SHA-256 is `5db96d958c78add787969d922e78ae06d3fac55e83613eb1024ef9c5c5ff3b81`.
+The reversed file runs from question 30 to question 1. The three shuffles
+independently use Python 3.13's `random.Random(seed).shuffle` on the ordered
+records with seeds 42, 43, and 44 in filename order.
+
+Updated the LaTeX and image paths in both 26MC1 files for their move into
+`run-1` and pointed the batch runner's default at the moved ordered file.
+The path updates change the dataset hashes. Saved experiment outputs retain
+the hashes of the files used for those runs.
+
+Verified all five run-2 orders contain the same 30 records and that the runner
+loads five PNGs in each. Both run-1 files load 20 records and three PNGs each.
+Verified the default and explicit dataset paths through the CLI with model
+calls mocked. All 80 tests, Ruff lint and formatting, and mypy passed.
+Classification behavior with the new datasets remains unevaluated. The forms
+share two items. 25MC4 question 3 matches 26MC1 question 7, and question 16
+appears on both forms.

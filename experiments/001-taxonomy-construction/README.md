@@ -12,10 +12,11 @@ uv run python experiments/001-taxonomy-construction/run.py
 ```
 
 Open the local link if the runner prompts you to sign in with ChatGPT. The
-default input is the private 26MC1 questions 1–20 JSONL. The runner submits
-the LaTeX and linked PNGs to OpenAI in dataset order. Use only items you are
-authorized to send. To select another dataset with the same fields, pass
-`--dataset PATH`.
+default input is the private 26MC1 questions 1–20 JSONL in `data/private/run-1/`
+under the experiment directory. The runner submits the LaTeX and linked PNGs
+to OpenAI in dataset order. Use only items you are authorized to send. Pass
+`--dataset PATH` to select another file, such as one of the five 25MC4 orders
+in `data/private/run-2/`.
 
 Each run starts from a copy of `data/taxonomy.jsonl`. After processing the dataset,
 the runner writes a new `*-taxonomy.jsonl` under the experiment's Git-ignored

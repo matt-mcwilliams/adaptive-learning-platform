@@ -38,7 +38,7 @@ type Outcome = Literal[
 
 THRESHOLD_NUMERATOR = 2
 THRESHOLD_DENOMINATOR = 5
-BATCH_SIZE = 100
+BATCH_SIZE = 50
 REVIEW_INSTRUCTIONS = """Review the specified pairs of mathematical skills under the
 Adaptive Math taxonomy specification. The JSON contains a list of skill definitions
 [name, specification] and a list of pairs of indices into that list. Return one

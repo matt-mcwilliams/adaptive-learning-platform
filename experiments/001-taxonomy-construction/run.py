@@ -30,7 +30,7 @@ from adaptive_math.taxonomy.skill import NonBlankString
 from adaptive_math.taxonomy.store import serialize_taxonomy, write_atomic
 
 EXPERIMENT = Path(__file__).resolve().parent
-DATASET_PATH = EXPERIMENT / "data/private/26MC1-questions-01-20.jsonl"
+DATASET_PATH = EXPERIMENT / "data/private/run-1/26MC1-questions-01-20.jsonl"
 OUTPUTS_PATH = EXPERIMENT / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
