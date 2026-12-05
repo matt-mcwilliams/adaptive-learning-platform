@@ -145,3 +145,27 @@ The four examples passed schema and graph validation through `QuestionClassifier
 using temporary copies of the seed taxonomy. The midpoint example was the only
 one to produce a taxonomy change. All 62 tests, Ruff lint and formatting, and
 mypy passed. Live model behavior with the revised prompt remains unevaluated.
+
+## 2026-12-04 — Seeded taxonomy experiment reruns
+
+Reran experiment 001 on the original 26MC1 questions 1–20 and the saved
+seed-42 shuffle at revision `c935b4c`. Each run started from the same 21-skill
+taxonomy and used the revised classifier prompt with GPT-6.2 Sol at medium
+reasoning effort through the ChatGPT plan. The dataset hashes match the earlier
+runs. The run manifests record the dataset, starting taxonomy, and prompt hashes.
+
+| Order | Run ID | Questions | Skills added | Final skills | Processing time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Unshuffled | `26MC1-questions-01-20-tryp8yuj` | 20 | 20 | 41 | 378.9 s |
+| Shuffled | `26MC1-questions-01-20-shuffled-02v0yilb` | 20 | 21 | 42 | 382.7 s |
+
+Each run processed three diagram attachments with zero abstentions and zero
+validation retries. Verified each saved question and diagram against its input,
+the taxonomy graph and hash at every saved version, and the final JSONL against
+the last recorded taxonomy version. The new artifacts are in the experiment's
+Git-ignored `outputs/` directory. All 62 tests, Ruff lint and formatting, and
+mypy passed.
+
+One live run per order leaves item order and model variability confounded.
+Classification accuracy and fixed-taxonomy baseline performance remain
+unmeasured. Token usage is unavailable through the batch client.
