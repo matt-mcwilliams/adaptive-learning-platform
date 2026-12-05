@@ -11,6 +11,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import mkdtemp
 from time import monotonic
+from typing import TextIO
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
@@ -140,8 +141,10 @@ def run_experiment(
     return output
 
 
-def sign_in(oauth: ChatGPTOAuth) -> str:
+def sign_in(oauth: ChatGPTOAuth, *, output: TextIO | None = None) -> str:
     browser_id = token_urlsafe(32)
+    if oauth.resume(browser_id):
+        return browser_id
     sign_in_path = f"/sign-in/{token_urlsafe(18)}"
     callback_error: OAuthError | None = None
 
@@ -189,6 +192,7 @@ def sign_in(oauth: ChatGPTOAuth) -> str:
         authorization_url = oauth.start(browser_id, base_url + CALLBACK_PATH)
         print(
             f"Open this link to continue with ChatGPT: {base_url}{sign_in_path}",
+            file=output,
             flush=True,
         )
         deadline = monotonic() + 600
@@ -210,10 +214,7 @@ def main() -> None:
     try:
         dataset_path = args.dataset.resolve()
         questions, dataset_hash = load_questions(dataset_path)
-        state_home = Path(
-            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
-        )
-        oauth = ChatGPTOAuth(state_home / "adaptive-math" / "chatgpt-oauth.json")
+        oauth = ChatGPTOAuth.for_cli()
         model = ResponsesClient(
             model=os.getenv("ADAPTIVE_MATH_MODEL", "gpt-6.2-sol"),
             reasoning_effort=os.getenv("ADAPTIVE_MATH_REASONING_EFFORT", "medium"),

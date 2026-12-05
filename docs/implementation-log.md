@@ -169,3 +169,46 @@ mypy passed.
 One live run per order leaves item order and model variability confounded.
 Classification accuracy and fixed-taxonomy baseline performance remain
 unmeasured. Token usage is unavailable through the batch client.
+
+## 2026-12-04 — Taxonomy consistency evaluator
+
+Added a CLI that accepts any number of saved taxonomy generations and reports
+taxonomy size, prerequisite count, redundancy, concept agreement,
+classification agreement, and prerequisite agreement as JSON. Taxonomy file
+arguments use their companion question indexes and classification histories
+when available. The evaluator verifies the final taxonomy against the last
+saved classification version and records seed, prompt, and question provenance.
+
+The existing ChatGPT sign-in supplies structured semantic judgments with
+GPT-6.2 Sol and medium reasoning effort by default. Skill definitions drive
+the judgments. The evaluator uses saved question content locally to pair the
+same items across runs. Classification agreement uses a one-to-one match of
+directly tested skill definitions at classification time. A prerequisite vote
+requires equivalent endpoints in the same direction. Each other output
+contributes at most one vote per item. Uncertain or unavailable comparisons
+contribute zero votes to the 40% threshold.
+
+All 71 tests, Ruff lint and formatting, and mypy passed. Synthetic fixtures
+covered the inclusive cutoff, skill scope changes, overlap, edge direction,
+unavailable classifications, and the CLI with simulated ChatGPT sign-in.
+Live semantic judgments and the reports for the four saved generations remain
+unverified. Comparing all four combines the earlier empty-seed and later
+seeded configurations. Evaluation within either ordered/shuffled pair holds
+the seed and classifier instructions constant.
+
+## 2026-12-04 — GPT-6 Luna and saved CLI sign-in
+
+Switched the evaluator to GPT-6 Luna with medium reasoning effort. The
+evaluator and batch runner now share a saved ChatGPT session under
+`$XDG_STATE_HOME/adaptive-math/`. The owner-only credential file stores the
+access token, refresh token, and expiry. An interprocess file lock protects
+refresh and its atomic token replacement. A rejected or expired refresh token
+is cleared so the CLI can prompt again. Temporary request failures preserve
+the saved session. The evaluator's `--sign-out` command removes the saved
+credentials and attempts revocation.
+
+All 80 tests, Ruff lint and formatting, and mypy passed. Mocked OAuth covered
+reuse after restart, concurrent access during rotation, file permissions,
+terminal and temporary refresh errors, and sign-out. Git ignore checks
+covered the credential, temporary write, and lock filenames. Live sign-in,
+account-level Luna access, and the four saved generations remain unverified.

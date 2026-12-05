@@ -13,6 +13,9 @@ venv/
 .env
 .env.*
 !.env.example
+chatgpt-cli-session.json
+chatgpt-cli-session.lock
+.chatgpt-cli-session.json.*
 
 # Development caches
 .pytest_cache/

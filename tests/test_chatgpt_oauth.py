@@ -1,10 +1,13 @@
 import base64
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 from time import time
 from types import SimpleNamespace
 from unittest.mock import Mock
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -158,6 +161,108 @@ def test_refreshes_expiring_access_and_revokes_replacement(
     assert post.call_count == 2
     flow.sign_out(BROWSER)
     assert post.call_args.args[1]["token"] == "rotated-refresh-token"
+
+
+@pytest.fixture
+def saved_cli(monkeypatch, tmp_path, provider):
+    issue, post = provider
+    clock = Mock(return_value=1000)
+    monkeypatch.setattr(oauth, "time", clock)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    app_dir = tmp_path / "adaptive-math"
+    path = app_dir / "chatgpt-cli-session.json"
+    flow = oauth.ChatGPTOAuth.for_cli()
+    pending = authorization(flow)
+    issue(pending["nonce"])
+    flow.complete(
+        BROWSER, {"state": [pending["state"]], "client_id": [CLIENT], "code": ["code"]}
+    )
+    return path, post, clock
+
+
+def test_cli_reuses_session_on_restart_and_serializes_rotation(saved_cli):
+    path, post, clock = saved_cli
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "id_token" not in json.loads(path.read_bytes())["tokens"]
+    a = oauth.ChatGPTOAuth.for_cli()
+    b = oauth.ChatGPTOAuth.for_cli()
+    assert a.resume("first-cli")
+    assert b.resume("second-cli")
+    assert a.access_token("first-cli") == "test-access-token"
+    assert b.access_token("second-cli") == "test-access-token"
+    assert post.call_count == 1
+
+    clock.return_value += 3590
+    post.return_value = b"""{
+        "access_token": "new-access-token", "refresh_token": "new-refresh-token",
+        "token_type": "Bearer", "expires_in": 3600
+    }"""
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(a.access_token, "first-cli")
+        second = executor.submit(b.access_token, "second-cli")
+        assert first.result() == second.result() == "new-access-token"
+    assert post.call_count == 2
+    assert post.call_args.args[1]["refresh_token"] == "test-refresh-token"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert (
+        json.loads(path.read_bytes())["tokens"]["refresh_token"] == "new-refresh-token"
+    )
+
+    oauth.ChatGPTOAuth.for_cli().sign_out_saved_session()
+    assert post.call_args.args[0] == oauth.REVOCATION_URL
+    assert post.call_args.args[1]["token"] == "new-refresh-token"
+    assert not path.exists()
+    assert (path.parent / "chatgpt-oauth.json").is_file()
+    with pytest.raises(oauth.SignInRequired, match="saved ChatGPT session ended"):
+        a.access_token("first-cli")
+    assert oauth.ChatGPTOAuth.for_cli().resume("third-cli") is False
+
+
+def test_cli_keeps_cache_for_temporary_failure_and_clears_it_after_revocation(
+    saved_cli,
+):
+    path, post, clock = saved_cli
+    clock.return_value += 3600
+    flow = oauth.ChatGPTOAuth.for_cli()
+    post.side_effect = oauth.OAuthError("temporary failure")
+    with pytest.raises(oauth.OAuthError, match="temporary failure"):
+        flow.resume("new-cli")
+    assert path.is_file()
+
+    post.side_effect = oauth.SignInRequired("expired")
+    assert not flow.resume("new-cli")
+    assert not path.exists()
+    assert authorization(flow)["client_id"] == CLIENT
+
+
+def test_cli_rejects_credentials_readable_by_other_users(saved_cli):
+    path, post, _ = saved_cli
+    path.chmod(0o644)
+    with pytest.raises(oauth.OAuthError, match="private to its owner"):
+        oauth.ChatGPTOAuth.for_cli().resume(BROWSER)
+    assert post.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "status, response, exception",
+    [
+        (400, {"error": "invalid_grant"}, oauth.SignInRequired),
+        (401, {"error": {"code": "refresh_token_reused"}}, oauth.SignInRequired),
+        (503, {"error": "invalid_grant"}, oauth.OAuthError),
+        (400, {"error": "refresh_too_early"}, oauth.OAuthError),
+    ],
+)
+def test_refresh_http_errors_only_clear_confirmed_invalid_tokens(
+    monkeypatch, status, response, exception
+):
+    opener = Mock()
+    opener.open.side_effect = HTTPError(
+        oauth.TOKEN_URL, status, "fixture", {}, BytesIO(json.dumps(response).encode())
+    )
+    monkeypatch.setattr(oauth, "build_opener", lambda _: opener)
+    with pytest.raises(exception) as exc:
+        oauth._post_form(oauth.TOKEN_URL, {"grant_type": "refresh_token"})
+    assert type(exc.value) is exception
 
 
 @pytest.mark.parametrize(
