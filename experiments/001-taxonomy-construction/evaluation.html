@@ -289,7 +289,8 @@
         <p><code>index: 0</code> addresses the first entry in <code>pairs</code>. The parser
           validates the schema and requires exactly one judgment for every index from zero
           through the batch size minus one. It restores batch order if the reply reordered the
-          judgments. An invalid or incomplete batch fails the command.</p>
+          judgments. Missing, duplicate, or out-of-range indices trigger a retry of the same
+          batch. The command prints each retry to stderr. Press Ctrl+C to stop the run.</p>
         <p>The lookup key is the same canonical pair across repetitions. One repetition yields
           its verdict directly. If three repetitions return <code>equivalent</code>,
           <code>distinct</code>, and <code>equivalent</code>, majority voting returns
@@ -470,7 +471,9 @@ batch_size = 1</code></pre>
       <dd>Each entry records the exact user message and its UTF-8 hash, the hash of the full
         serialized HTTP body, raw response text, one-based batch and repetition numbers,
         requested pair count, returned model and response ID, and token usage when supplied.
-        Usage is <code>null</code> when unavailable.</dd>
+        Usage is <code>null</code> when unavailable. Replies that triggered a retry appear in
+        <code>rejected_responses</code> with the same fields. Scoring uses the accepted replies
+        in <code>responses</code>.</dd>
       <dt>Historical benchmark evidence</dt>
       <dd>The <code>saved</code> section retains model and effort and any recorded response ID
         or usage. Its original request bodies can be assessed only with the historical

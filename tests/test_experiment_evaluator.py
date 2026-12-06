@@ -4,9 +4,9 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import DEFAULT, Mock
 from uuid import uuid4
 
 import pytest
@@ -279,19 +279,63 @@ def test_full_matching_can_reassign_a_match_and_requires_distinct_partners(evalu
     )
 
 
-def test_review_requires_one_symmetric_verdict_per_pair(evaluator):
+def test_review_retries_only_the_batch_with_invalid_judgment_indices(evaluator):
     client = FixtureReviewer()
-    client.complete = lambda *args, **kwargs: ModelResponse(
-        '{"judgments":[{"index":0,"verdict":"distinct"},'
-        '{"index":0,"verdict":"equivalent"}]}',
-        "fixture",
-        "response",
-    )
-    pairs = ((("One", "First skill"), ("Two", "Second skill")),)
-    with pytest.raises(ValueError, match="exactly one judgment per skill pair"):
-        evaluator.review_pairs(
-            pairs, evaluator.EvaluationConfig(), client, lambda: "fixture"
+    pairs = [((str(n), "First skill"), ("Z", "Second skill")) for n in range(5)]
+    config = evaluator.EvaluationConfig(batch_size=2)
+    progress = StringIO()
+    judgments = [
+        [(0, "distinct"), (1, "equivalent")],
+        [(0, "equivalent"), (0, "equivalent")],
+        [(0, "equivalent")],
+        [(0, "equivalent"), (2, "equivalent")],
+        [(1, "uncertain"), (0, "redundant_overlap")],
+        [(0, "distinct")],
+    ]
+    attempts = [
+        ModelResponse(
+            json.dumps({"judgments": [{"index": i, "verdict": v} for i, v in batch]}),
+            client.model,
+            f"response-{number}",
+            {"total_tokens": number},
         )
+        for number, batch in enumerate(judgments, start=1)
+    ]
+    client.complete = Mock(side_effect=attempts)
+
+    reviews, report = evaluator.review_pairs(
+        pairs, config, client, lambda: "fixture", progress=progress
+    )
+
+    assert reviews == dict(
+        zip(
+            pairs,
+            ["distinct", "equivalent", "redundant_overlap", "uncertain", "distinct"],
+            strict=True,
+        )
+    )
+    first, failed, missing, out_of_range, retried, last = client.complete.call_args_list
+    assert failed == missing == out_of_range == retried
+    assert first.args != retried.args != last.args
+    assert [r["response_id"] for r in report["responses"]] == [
+        "response-1",
+        "response-5",
+        "response-6",
+    ]
+    assert [r["output"] for r in report["rejected_responses"]] == [
+        response.text for response in attempts[1:4]
+    ]
+    for attempt, rejected in enumerate(report["rejected_responses"], start=2):
+        assert rejected["batch"] == 2
+        assert rejected["request_sha256"] == report["responses"][1]["request_sha256"]
+        assert rejected["usage"] == {"total_tokens": attempt}
+    retry_lines = [
+        line for line in progress.getvalue().splitlines() if "Retrying" in line
+    ]
+    assert [line.split(" Retrying ")[1] for line in retry_lines] == [
+        f"skill pairs 3–4 of 5 (repetition 1/1, attempt {attempt})."
+        for attempt in range(2, 5)
+    ]
 
 
 def test_rejects_taxonomy_that_differs_from_its_classification_history(
@@ -342,6 +386,8 @@ def test_cli_uses_chatgpt_for_semantic_review(evaluator, monkeypatch, tmp_path, 
         make_generation(tmp_path, "second", [skill("rate", "Find unit rates")]),
     ]
     reviewer = FixtureReviewer()
+    invalid = ModelResponse('{"judgments":[]}', reviewer.model, "invalid")
+    reviewer.complete = Mock(wraps=reviewer.complete, side_effect=[invalid, DEFAULT])
 
     class OAuthFixture:
         def access_token(self, browser_id):
@@ -369,6 +415,8 @@ def test_cli_uses_chatgpt_for_semantic_review(evaluator, monkeypatch, tmp_path, 
 
     result = capsys.readouterr()
     assert "fixture sign-in prompt" in result.err
+    assert "ChatGPT did not return exactly one judgment per skill pair." in result.err
+    assert "Retrying skill pairs" in result.err
     review = json.loads(result.out)["semantic_review"]
     assert review["reviewed_definition_pair_count"] == 1
     assert review["verdict_counts"] == {"distinct": 1}

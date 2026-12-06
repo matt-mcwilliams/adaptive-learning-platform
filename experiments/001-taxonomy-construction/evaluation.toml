@@ -12,6 +12,8 @@ batch_size = 10
 input_representation = "inline"
 response_schema = "indexed_with_rationale"
 
+
+
 [experiments.batch_size_one]
 batch_size = 1
 
@@ -23,3 +25,78 @@ batch_size = 25
 
 [experiments.batch_size_fifty]
 batch_size = 50
+
+
+
+[experiments.schema_default]
+batch_size = 5
+
+[experiments.schema_inline]
+batch_size = 5
+input_representation = "inline"
+
+[experiments.schema_explanation]
+batch_size = 5
+response_schema = "indexed_with_rationale"
+
+[experiments.schema_inline_explanation]
+batch_size = 5
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
+
+
+
+
+[experiments.schema_default_25]
+batch_size = 25
+
+[experiments.schema_inline_25]
+batch_size = 25
+input_representation = "inline"
+
+[experiments.schema_explanation_25]
+batch_size = 25
+response_schema = "indexed_with_rationale"
+
+[experiments.schema_inline_explanation_25]
+batch_size = 25
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
+
+
+
+
+[experiments.schema_default_25_shuffled]
+batch_size = 25
+pair_order = "shuffled"
+
+[experiments.schema_inline_25_shuffled]
+batch_size = 25
+pair_order = "shuffled"
+input_representation = "inline"
+
+[experiments.schema_explanation_25_shuffled]
+batch_size = 25
+pair_order = "shuffled"
+response_schema = "indexed_with_rationale"
+
+[experiments.schema_inline_explanation_25_shuffled]
+batch_size = 25
+pair_order = "shuffled"
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
+
+
+
+
+[experiments.schema_inline_explanation_50]
+batch_size = 50
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
+
+[experiments.schema_inline_explanation_50_shuffled]
+batch_size = 50
+pair_order = "shuffled"
+input_representation = "inline"
+response_schema = "indexed_with_rationale"
+

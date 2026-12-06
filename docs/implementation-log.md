@@ -287,3 +287,18 @@ guide was checked in Chromium at desktop and mobile widths.
 Fresh model performance remains unmeasured. Pair selection remains
 quadratic, and the CLI aborts on an invalid batch. The historical local
 run-2 checkpoint scripts depend on the evaluator at revision 01e189e.
+
+## 2026-12-05 — Skill-pair judgment retries
+
+Both live evaluator commands retry the affected batch when ChatGPT returns
+missing, duplicate, or out-of-range judgment indices. Each retry sends the
+same request and prints the pair range, repetition, and attempt to stderr.
+Retries continue until the batch validates or the run is interrupted. The JSON
+report records rejected replies and their available usage in
+`rejected_responses`. Only validated judgments enter the scores.
+
+All 92 tests, Ruff lint and formatting, and mypy passed. Mocked replies covered
+consecutive failures, recovery, and continued processing of later batches. A
+CLI test verified that retry messages go to stderr and the report goes to
+stdout. Live recovery remains unverified. The retry applies to judgment
+indices in replies that pass schema validation.

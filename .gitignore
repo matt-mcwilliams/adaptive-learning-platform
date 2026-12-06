@@ -35,3 +35,4 @@ data/private/
 outputs/
 logs/
 experiments/*/data/private
+**/runs/**/*.json

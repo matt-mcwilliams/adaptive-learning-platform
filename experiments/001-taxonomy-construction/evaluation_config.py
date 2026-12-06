@@ -45,12 +45,12 @@ class EvaluationConfig(BaseModel):
 
     model: NonBlankString = "gpt-6-luna"
     reasoning_effort: NonBlankString = "medium"
-    batch_size: PositiveInt = 50
+    batch_size: PositiveInt = 25
     pair_order: Literal["sorted", "input", "reversed", "shuffled"] = "sorted"
     seed: int = 0
     instructions: NonBlankString | None = None
-    input_representation: Literal["indexed", "inline"] = "indexed"
-    response_schema: Literal["indexed", "indexed_with_rationale"] = "indexed"
+    input_representation: Literal["indexed", "inline"] = "inline"
+    response_schema: Literal["indexed", "indexed_with_rationale"] = "indexed_with_rationale"
     repetitions: PositiveInt = 1
     aggregation: Literal["majority", "unanimous"] = "majority"
 

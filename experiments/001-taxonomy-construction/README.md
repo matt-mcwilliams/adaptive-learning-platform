@@ -37,9 +37,11 @@ its annotations are pending.
 Both evaluator commands use the same settings in
 [`evaluation.toml`](evaluation.toml). Use `--experiment NAME` to select a table
 and `--config PATH` for a different TOML file. Live requests use skill definitions.
-Progress and ChatGPT sign-in prompts go to stderr. JSON goes to stdout. Store
-reports from private inputs in the ignored `outputs/` directory. Use
-`evaluate.py --sign-out` to end the shared CLI session.
+If a reply has missing, duplicate, or out-of-range judgment indices, the evaluator
+retries the same batch until it receives a complete reply. Press Ctrl+C to stop
+the run. Progress, retry messages, and ChatGPT sign-in prompts go to stderr.
+JSON goes to stdout. Store reports from private inputs in the ignored
+`outputs/` directory. Use `evaluate.py --sign-out` to end the shared CLI session.
 
 The separate local prototype starts with
 `uv run --extra prototype python experiments/temporary_frontend.py` and serves

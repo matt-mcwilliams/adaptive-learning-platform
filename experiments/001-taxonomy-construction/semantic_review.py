@@ -63,6 +63,7 @@ class ReviewReport(TypedDict):
     reviewed_definition_pair_count: int
     verdict_counts: dict[Verdict, int]
     responses: list[BatchReport]
+    rejected_responses: list[BatchReport]
 
 
 def ordered_pairs(
@@ -98,6 +99,10 @@ def batch_input(pairs: tuple[Pair, ...], config: EvaluationConfig) -> str:
     return json.dumps(content, ensure_ascii=False)
 
 
+class _InvalidJudgmentCoverage(ValueError):
+    """The review response has missing, duplicate, or out-of-range pair indices."""
+
+
 def parse_verdicts(text: str, count: int, config: EvaluationConfig) -> list[Verdict]:
     try:
         judgments = response_model(config).model_validate_json(text).judgments
@@ -105,7 +110,9 @@ def parse_verdicts(text: str, count: int, config: EvaluationConfig) -> list[Verd
         raise ValueError("ChatGPT returned an invalid skill review.") from None
     ordered = sorted(judgments, key=lambda judgment: judgment.index)
     if [item.index for item in ordered] != list(range(count)):
-        raise ValueError("ChatGPT did not return exactly one judgment per skill pair.")
+        raise _InvalidJudgmentCoverage(
+            "ChatGPT did not return exactly one judgment per skill pair."
+        )
     return [item.verdict for item in ordered]
 
 
@@ -135,16 +142,18 @@ def review_pairs(
     instructions = review_instructions(config)
     schema = response_model(config).model_json_schema()
     responses: list[BatchReport] = []
+    rejected_responses: list[BatchReport] = []
 
     for repetition in range(1, config.repetitions + 1):
         ordered = ordered_pairs(submitted_pairs, config, repetition)
         for number, batch in enumerate(batched(ordered, config.batch_size), start=1):
             start = (number - 1) * config.batch_size + 1
+            pair_range = f"{start}–{start + len(batch) - 1} of {len(ordered)}"
+            repetition_label = f"repetition {repetition}/{config.repetitions}"
             if progress is not None:
                 print(
-                    f"Reviewing skill pairs {start}–{start + len(batch) - 1}"
-                    f" of {len(ordered)} via ChatGPT"
-                    f" (repetition {repetition}/{config.repetitions}).",
+                    f"Reviewing skill pairs {pair_range} via ChatGPT"
+                    f" ({repetition_label}).",
                     file=progress,
                     flush=True,
                 )
@@ -156,29 +165,45 @@ def review_pairs(
             request = client.request_body(
                 messages, schema=schema, schema_name=SCHEMA_NAME
             )
-            response = client.complete(
-                messages,
-                access_token=access_token(),
-                schema=schema,
-                schema_name=SCHEMA_NAME,
-            )
-            verdicts = parse_verdicts(response.text, len(batch), config)
-            for pair, verdict in zip(batch, verdicts, strict=True):
-                votes[pair].append(verdict)
-            responses.append(
-                {
+            request_hash = sha256(request).hexdigest()
+            input_hash = sha256(content.encode()).hexdigest()
+            attempt = 1
+            while True:
+                response = client.complete(
+                    messages,
+                    access_token=access_token(),
+                    schema=schema,
+                    schema_name=SCHEMA_NAME,
+                )
+                batch_report: BatchReport = {
                     "repetition": repetition,
                     "batch": number,
                     "pairs": len(batch),
                     "model": response.model,
                     "response_id": response.id,
                     "usage": response.usage,
-                    "request_sha256": sha256(request).hexdigest(),
-                    "input_sha256": sha256(content.encode()).hexdigest(),
+                    "request_sha256": request_hash,
+                    "input_sha256": input_hash,
                     "input": content,
                     "output": response.text,
                 }
-            )
+                try:
+                    verdicts = parse_verdicts(response.text, len(batch), config)
+                except _InvalidJudgmentCoverage as error:
+                    rejected_responses.append(batch_report)
+                    attempt += 1
+                    if progress is not None:
+                        print(
+                            f"{error} Retrying skill pairs {pair_range}"
+                            f" ({repetition_label}, attempt {attempt}).",
+                            file=progress,
+                            flush=True,
+                        )
+                else:
+                    responses.append(batch_report)
+                    break
+            for pair, verdict in zip(batch, verdicts, strict=True):
+                votes[pair].append(verdict)
 
     reviews = {pair: aggregate(judgments, config) for pair, judgments in votes.items()}
     return reviews, {
@@ -197,4 +222,5 @@ def review_pairs(
         "reviewed_definition_pair_count": len(reviews),
         "verdict_counts": dict(sorted(Counter(reviews.values()).items())),
         "responses": responses,
+        "rejected_responses": rejected_responses,
     }
