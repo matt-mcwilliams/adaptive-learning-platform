@@ -11,3 +11,15 @@ aggregation = "majority"
 batch_size = 10
 input_representation = "inline"
 response_schema = "indexed_with_rationale"
+
+[experiments.batch_size_one]
+batch_size = 1
+
+[experiments.batch_size_ten]
+batch_size = 10
+
+[experiments.batch_size_twentyfive]
+batch_size = 25
+
+[experiments.batch_size_fifty]
+batch_size = 50
